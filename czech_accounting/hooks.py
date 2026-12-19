@@ -24,6 +24,9 @@ fixtures = [
     {"dt": "Finance Book", "filters": [["name", "like", "CZ-%"]]},
 ]
 
+# Integration tests start from a fresh site: complete the wizard and provision a Czech test company.
+before_tests = "czech_accounting.testing.before_tests"
+
 # Stream 2 — boundary validation on the invoice agendas (require DUZP on VAT
 # documents; warn on reverse-charge / supply-type mismatch).
 doc_events = {

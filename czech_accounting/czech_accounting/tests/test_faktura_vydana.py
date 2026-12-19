@@ -7,6 +7,8 @@ The site runs with immutable ledger + auto-commit on submit, so the invoice is p
 cancelled in teardown rather than relying on transaction rollback.
 """
 import frappe
+
+from czech_accounting.testing import test_company
 from frappe.tests import IntegrationTestCase
 from frappe.utils import nowdate
 
@@ -22,7 +24,7 @@ class TestFakturaVydana(IntegrationTestCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls.company = frappe.get_all("Company", limit=1, pluck="name")[0]
+        cls.company = test_company()
         cls.abbr = frappe.get_cached_value("Company", cls.company, "abbr")
         cls.cost_center = frappe.get_cached_value("Company", cls.company, "cost_center")
         cls.acc = _ensure_accounts(cls.company, cls.abbr)

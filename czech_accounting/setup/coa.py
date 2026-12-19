@@ -65,6 +65,12 @@ def apply_czech_coa(company):
                 )
             )
 
+    # ERPNext seeds a new Czech company with Item Tax Templates linked to its default accounts;
+    # unset_existing_data deletes sales/purchase templates but not those, so the rebuild would
+    # stop on a LinkExistsError. Remove the seeded templates first.
+    from czech_accounting.setup.vat_templates import purge_default_tax_setup
+
+    purge_default_tax_setup(company)
     unset_existing_data(company)
     create_charts(company, custom_chart=load_cz_chart()["tree"])
     set_default_accounts(company)

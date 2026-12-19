@@ -10,6 +10,8 @@ The IntegrationTestCase data is cancelled/removed in teardown.
 """
 
 import frappe
+
+from czech_accounting.testing import test_company
 from frappe.tests import IntegrationTestCase
 
 FINANCE_BOOKS = [
@@ -23,7 +25,7 @@ class TestAssetDepreciation(IntegrationTestCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls.company = frappe.get_all("Company", limit=1, pluck="name")[0]
+        cls.company = test_company()
         cls.abbr = frappe.get_cached_value("Company", cls.company, "abbr")
         _ensure_finance_books()
         accounts = _ensure_asset_accounts(cls.company, cls.abbr)

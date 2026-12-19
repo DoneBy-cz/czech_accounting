@@ -18,7 +18,11 @@ class TestCzechTaxInvoicePrint(IntegrationTestCase):
 
     def render(self, company=None):
         invoice = sales_invoice(company or self.company, self.customer, "2026-12-18", 10000, "Domestic", due_date="2026-12-31")
-        return frappe.get_print("Sales Invoice", invoice.name, "Czech Tax Invoice")
+        # Only the print format body: the full print view needs built assets, which CI does not have.
+        from frappe.www.printview import get_rendered_template
+
+        return get_rendered_template(frappe.get_doc("Sales Invoice", invoice.name),
+                                     print_format=frappe.get_doc("Print Format", "Czech Tax Invoice"), no_letterhead=1)
 
     def test_without_bank_account_there_is_no_qr(self):
         company = new_czech_company(frappe.generate_hash(length=6).upper())

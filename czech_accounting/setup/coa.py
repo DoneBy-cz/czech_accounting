@@ -81,6 +81,7 @@ def apply_czech_coa(company):
     set_default_accounts(company)
     set_round_off_account(company)
     set_received_not_billed_account(company)
+    set_advance_account_types(company)
     frappe.db.commit()
 
     return {"company": company, "accounts": frappe.db.count("Account", {"company": company})}
@@ -114,6 +115,22 @@ def set_received_not_billed_account(company):
     )
     if account and not frappe.get_cached_value("Company", company, "stock_received_but_not_billed"):
         frappe.db.set_value("Company", company, "stock_received_but_not_billed", account)
+
+
+# ERPNext accepts a separate advance account only with the party type of the advance: 314 (advances
+# paid, asset) is Payable, 324 (advances received, liability) is Receivable. Set after the company
+# defaults, otherwise ERPNext could pick 324 as the default receivable account.
+ADVANCE_ACCOUNT_TYPES = {"314": "Payable", "324": "Receivable"}
+
+
+def set_advance_account_types(company=None):
+    """Give the advance accounts 314 and 324 the account type ERPNext requires (all companies if None)."""
+    for number, account_type in ADVANCE_ACCOUNT_TYPES.items():
+        filters = {"account_number": number, "is_group": 0, "account_type": ("in", ("", None))}
+        if company:
+            filters["company"] = company
+        for name in frappe.get_all("Account", filters, pluck="name"):
+            frappe.db.set_value("Account", name, "account_type", account_type)
 
 
 @frappe.whitelist()

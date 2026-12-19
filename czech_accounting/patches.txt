@@ -3,3 +3,4 @@
 [post_model_sync]
 czech_accounting.patches.v0_0_1.enable_immutable_ledger
 czech_accounting.patches.v0_0_2.fix_reverse_charge_templates
+czech_accounting.patches.v0_0_3.advance_account_types

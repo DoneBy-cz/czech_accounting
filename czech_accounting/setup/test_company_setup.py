@@ -25,6 +25,7 @@ class TestCompanySetup(IntegrationTestCase):
 
     def test_defaults_by_account_number(self):
         set_company_defaults(self.company, "default_income_account:602,default_expense_account:518,"
+                                           "default_advance_paid_account:314,default_advance_received_account:324,"
                                            "book_advance_payments_in_separate_party_account:1")
         self.assertEqual(frappe.db.get_value("Company", self.company, ["default_income_account", "default_expense_account",
                                                                        "book_advance_payments_in_separate_party_account"]),

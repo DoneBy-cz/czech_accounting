@@ -67,3 +67,6 @@ scheduler_events = {
     "cron": {"45 14 * * 1-5": ["czech_accounting.integrations.cnb.store_today"]},
     "daily": ["czech_accounting.integrations.cnb.store_today"],
 }
+
+# QR Platba (SPAYD) on the Czech Tax Invoice print format.
+jinja = {"methods": ["czech_accounting.qr_payment.invoice_qr"]}

@@ -16,6 +16,8 @@ Tkachenko (MIT), with its full history, and continues here.
 | Statements | Rozvaha, Výkaz zisku a ztráty (druhové členění), Účetní deník, Nezařazené účty, Nedokončená výroba |
 | VAT (DPH) | Tax templates 21 % / 12 % and PDP; the invoice's VAT supply type fills and checks the tax rows; DUZP, date received and VAT period (§ 73(2)); report **Řádky přiznání DPH** (DPHDP3 lines); return (DPHDP3) and control statement (DPHKH1) XML for the tax portal (EPO), downloaded from that report (company header in the Company section *Czech tax filing*, reverse charge code on the invoice), tested against the official EPO XSDs |
 | Invoices | Czech tax invoice print format, variable symbol, duplicate guard for received invoices (supplier + number, document and file fingerprint) that holds under concurrent imports |
+| QR payment | QR Platba (SPAYD 1.0) on the Czech tax invoice for the outstanding amount in CZK or EUR: the company's bank account IBAN (same currency first, then the default one), variable symbol, due date |
+| Exchange rates | Daily ČNB rates stored as Currency Exchange records (X → CZK, dated by publication) for enabled currencies after 14:45 on business days, so ERPNext uses the rate valid on the day (§ 4(5) VAT Act); backfill with `czech_accounting.integrations.cnb.import_rates` |
 | Bank | Statement import from camt.053 (XML) and CSV on the Bank Account form; re-importing never duplicates; invoices suggested by variable symbol |
 | Assets | Tax depreciation per § 31 / § 32 of the Income Tax Act next to accounting depreciation |
 | ARES | "Load from ARES" on Customer and Supplier: name, IČO and DIČ by IČO from the public register, filling only empty fields; the registered address is shown, not created |

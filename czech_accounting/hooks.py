@@ -53,4 +53,8 @@ doc_events = {
     "Asset": {"on_submit": "czech_accounting.assets.cz_ads.apply_after_submit"},
 }
 
-doctype_js = {"Bank Account": "public/js/bank_account.js"}
+doctype_js = {
+    "Bank Account": "public/js/bank_account.js",
+    "Customer": "public/js/party_ares.js",
+    "Supplier": "public/js/party_ares.js",
+}

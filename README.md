@@ -18,10 +18,11 @@ Tkachenko (MIT), with its full history, and continues here.
 | Invoices | Czech tax invoice print format, variable symbol, duplicate guard for received invoices (supplier + number, document and file fingerprint) that holds under concurrent imports |
 | Bank | Statement import from camt.053 (XML) and CSV on the Bank Account form; re-importing never duplicates; invoices suggested by variable symbol |
 | Assets | Tax depreciation per § 31 / § 32 of the Income Tax Act next to accounting depreciation |
-| API | `czech_accounting.api.import_received_invoice` and `import_bank_statement` for integrations and agents, under the caller's permissions |
+| ARES | "Load from ARES" on Customer and Supplier: name, IČO and DIČ by IČO from the public register, filling only empty fields; the registered address is shown, not created |
+| API | `czech_accounting.api.import_received_invoice`, `import_bank_statement` and `lookup_ares` (read-only) for integrations and agents, under the caller's permissions |
 
 The VAT XML still needs accountant sign-off before it is filed. Not yet: EC sales list (souhrnné hlášení),
-ČNB exchange rates, ARES lookup, QR payment on invoices, ISDOC. See [docs/ROADMAP.md](docs/ROADMAP.md).
+ČNB exchange rates, QR payment on invoices, ISDOC. See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Requirements
 

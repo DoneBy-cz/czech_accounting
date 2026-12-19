@@ -24,4 +24,14 @@ frappe.query_reports["Radky priznani DPH"] = {
 			fieldtype: "Check",
 		},
 	],
+	onload(report) {
+		// EPO XML of the period for upload to the tax portal; the server builds it from the same invoices as this report.
+		const download = (method) => {
+			const { company, period } = report.get_values() || {};
+			if (!company || !period) return;
+			open_url_post(`/api/method/czech_accounting.vat.filing.${method}`, { company, period });
+		};
+		report.page.add_inner_button(__("Download VAT return XML"), () => download("download_vat_return"));
+		report.page.add_inner_button(__("Download control statement XML"), () => download("download_control_statement"));
+	},
 };

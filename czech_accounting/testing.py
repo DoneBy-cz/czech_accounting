@@ -103,9 +103,9 @@ def supplier(name: str, tax_id: str | None = None, currency: str | None = None, 
     return name
 
 
-def customer(name: str, currency: str | None = None, company: str | None = None) -> str:
+def customer(name: str, currency: str | None = None, company: str | None = None, tax_id: str | None = None) -> str:
     if not frappe.db.exists("Customer", name):
-        doc = frappe.get_doc({"doctype": "Customer", "customer_name": name, "customer_type": "Company",
+        doc = frappe.get_doc({"doctype": "Customer", "customer_name": name, "customer_type": "Company", "tax_id": tax_id,
                               "customer_group": frappe.db.get_value("Customer Group", {"is_group": 0}, "name"),
                               "territory": frappe.db.get_value("Territory", {"is_group": 0}, "name"), "default_currency": currency})
         if currency and company:

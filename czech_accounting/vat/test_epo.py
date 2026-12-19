@@ -123,6 +123,14 @@ class TestControlStatement(unittest.TestCase):
         self.assertEqual([row["c_evid_dd"] for row in sections["B2"]], ["B"])
         self.assertEqual(sections["B3"], {"zakl_dane1": D("8264.46"), "dan1": D("1735.54")})
 
+    def test_credit_note_follows_the_original_document(self):
+        credit_note = doc(r.OUTPUT, r.DOMESTIC, "DN-1", "-2000.00", "-420.00", party="CZ25596641", is_return=True)
+        small_original = dict(credit_note, number="DN-2", limit_gross=D("9000.00"))
+        sections = epo.classify_control_statement([dict(credit_note, limit_gross=D("24200.00")), small_original, credit_note])
+        # Original above the limit -> A.4 although the credit note itself is small; otherwise A.5 by its own total.
+        self.assertEqual([(row["c_evid_dd"], row["zakl_dane1"]) for row in sections["A4"]], [("DN-1", D("-2000.00"))])
+        self.assertEqual(sections["A5"], {"zakl_dane1": D("-4000.00"), "dan1": D("-840.00")})
+
     def test_vetac_totals(self):
         xml = epo.build_dphkh1(HEADER, "2026-11", self.sections, date(2026, 12, 18))
         self.assertEqual(first(xml, "DPHKH1", "VetaC"), {

@@ -232,6 +232,10 @@ def classify_control_statement(documents: list[dict]) -> dict:
     Returns ``{"A1": [row], "A2": [...], "A4": [...], "B1": [...], "B2": [...], "A5": {sums},
     "B3": {sums}}``; a row maps XML attribute names to values (Decimal amounts, date objects).
     Rows with the same evidence number (and the same party and date or code) are merged into one.
+
+    The 10 000 CZK limit is judged by ``limit_gross`` when given, else by ``gross``: a corrective
+    document (credit note) is reported in the same section as the original document (GFŘ guidance to
+    the control statement), so the caller passes the original's total incl. VAT there.
     """
     rows: dict[str, dict[tuple, dict]] = {s: {} for s in ROW_SECTIONS}
     sums: dict[str, dict[str, Decimal]] = {s: defaultdict(Decimal) for s in SUM_SECTIONS}
@@ -254,11 +258,12 @@ def classify_control_statement(documents: list[dict]) -> dict:
         if isinstance(day, str):
             day = date.fromisoformat(day[:10])
         r = rules.regime(direction, supply_type)
+        above_limit = abs(Decimal(str(d.get("limit_gross", d["gross"])))) > CONTROL_STATEMENT_LIMIT
         if r.taxed:
             suffix = RATE_SUFFIX[rules.rate_key(d["rate"])]
             by_rate = {f"zakl_dane{suffix}": base, f"dan{suffix}": tax}
         if direction == rules.OUTPUT and supply_type == rules.DOMESTIC:
-            if _is_czech_payer(d.get("party_tax_id")) and abs(Decimal(str(d["gross"]))) > CONTROL_STATEMENT_LIMIT:
+            if _is_czech_payer(d.get("party_tax_id")) and above_limit:
                 dic = _czech_tax_id(d["party_tax_id"], "Customer tax ID")
                 add("A4", (dic, number, day), {"dic_odb": dic, "c_evid_dd": number, "dppd": day, "kod_rezim_pl": "0",
                                                "zdph_44": "N"}, by_rate)
@@ -279,7 +284,7 @@ def classify_control_statement(documents: list[dict]) -> dict:
             code = require_code(d)
             add("B1", (dic, number, code), {"dic_dod": dic, "c_evid_dd": number, "duzp": day, "kod_pred_pl": code}, by_rate)
         elif direction == rules.INPUT and supply_type == rules.DOMESTIC:
-            if _is_czech_payer(d.get("party_tax_id")) and abs(Decimal(str(d["gross"]))) > CONTROL_STATEMENT_LIMIT:
+            if _is_czech_payer(d.get("party_tax_id")) and above_limit:
                 dic = _czech_tax_id(d["party_tax_id"], "Supplier tax ID")
                 add("B2", (dic, number, day), {"dic_dod": dic, "c_evid_dd": number, "dppd": day, "pomer": "N",
                                                "zdph_44": "N"}, by_rate)

@@ -77,8 +77,13 @@ def validate_bank_transaction(doc, method=None):
     """A transaction with a fingerprint must not exist twice, not even when entered manually."""
     if not doc.get("cz_transaction_hash"):
         return
+    # Same rule as the import: lock the bank account row, then a locking read, so two concurrent saves
+    # of the same transaction cannot both pass (MariaDB would otherwise read its snapshot).
+    if doc.bank_account:
+        frappe.db.get_value("Bank Account", doc.bank_account, "name", for_update=True)
     duplicate = frappe.db.get_value("Bank Transaction", {"cz_transaction_hash": doc.cz_transaction_hash, "bank_account": doc.bank_account,
-                                                        "docstatus": ["<", 2], "name": ["!=", doc.name or ""]}, "name")
+                                                        "docstatus": ["<", 2], "name": ["!=", doc.name or ""]}, "name",
+                                    for_update=True)
     if duplicate:
         frappe.throw(_("This transaction is already imported{0}.").format(visible_name(duplicate, "Bank Transaction")),
                      title=_("Duplicate"))

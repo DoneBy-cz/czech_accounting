@@ -22,7 +22,7 @@ Tkachenko (MIT), with its full history, and continues here.
 | API | `czech_accounting.api.import_received_invoice`, `import_bank_statement` and `lookup_ares` (read-only) for integrations and agents, under the caller's permissions |
 
 The VAT XML still needs accountant sign-off before it is filed. Not yet: EC sales list (souhrnné hlášení),
-ČNB exchange rates, QR payment on invoices, ISDOC. See [docs/ROADMAP.md](docs/ROADMAP.md).
+ISDOC. See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Requirements
 

@@ -58,3 +58,12 @@ doctype_js = {
     "Customer": "public/js/party_ares.js",
     "Supplier": "public/js/party_ares.js",
 }
+
+# ČNB exchange rates as Currency Exchange records (czech_accounting.integrations.cnb). ČNB publishes
+# after 14:30 on business days; cron runs in the site's system timezone (Europe/Prague expected).
+# The daily run at midnight is the safety net: it stores the last publication if the afternoon run
+# failed. Both are idempotent.
+scheduler_events = {
+    "cron": {"45 14 * * 1-5": ["czech_accounting.integrations.cnb.store_today"]},
+    "daily": ["czech_accounting.integrations.cnb.store_today"],
+}

@@ -22,6 +22,11 @@ CHART_FILE = ("chart_of_accounts", "cz_coa.json")
 # set_default_accounts cannot map one because the Czech chart has no account named "Round Off".
 ROUND_OFF_ACCOUNT_NUMBER = "548"
 
+# 389 Dohadné účty pasivní — goods or services received but not yet invoiced. ERPNext 16 refuses to
+# submit a Purchase Invoice while the company has no "Stock Received But Not Billed" account, and
+# set_default_accounts does not map one.
+RECEIVED_NOT_BILLED_ACCOUNT_NUMBER = "389"
+
 # apply_czech_coa deletes and rebuilds the company's accounts, so it must only run on a company
 # with no bookkeeping yet: not merely no posted GL entries, but no transactional documents at
 # all, since drafts (docstatus=0) reference accounts without creating GL entries.
@@ -75,6 +80,7 @@ def apply_czech_coa(company):
     create_charts(company, custom_chart=load_cz_chart()["tree"])
     set_default_accounts(company)
     set_round_off_account(company)
+    set_received_not_billed_account(company)
     frappe.db.commit()
 
     return {"company": company, "accounts": frappe.db.count("Account", {"company": company})}
@@ -97,6 +103,17 @@ def set_round_off_account(company):
             "round_off_cost_center": frappe.get_cached_value("Company", company, "cost_center"),
         },
     )
+
+
+def set_received_not_billed_account(company):
+    """Point the company's Stock Received But Not Billed account at 389 so purchase invoices submit."""
+    account = frappe.db.get_value(
+        "Account",
+        {"company": company, "account_number": RECEIVED_NOT_BILLED_ACCOUNT_NUMBER, "is_group": 0},
+        "name",
+    )
+    if account and not frappe.get_cached_value("Company", company, "stock_received_but_not_billed"):
+        frappe.db.set_value("Company", company, "stock_received_but_not_billed", account)
 
 
 @frappe.whitelist()

@@ -86,15 +86,11 @@ def account(company: str, number: str) -> str:
 
 
 def party_currency_account(company: str, kind: str, currency: str) -> str:
-    """A receivable (311) or payable (321) account in a foreign currency, as an accountant sets it up in ERPNext."""
-    base = "311" if kind == "Customer" else "321"
-    number = f"{base}.{currency}"
-    if not account(company, number):
-        template = frappe.get_doc("Account", account(company, base))
-        frappe.get_doc({"doctype": "Account", "company": company, "account_name": f"{template.account_name} {currency}",
-                        "account_number": number, "parent_account": template.parent_account, "account_type": template.account_type,
-                        "account_currency": currency, "is_group": 0}).insert(ignore_permissions=True)
-    return account(company, number)
+    """A receivable (311) or payable (321) account in a foreign currency, as an accountant sets it up."""
+    from czech_accounting.setup.coa import add_currency_accounts
+
+    add_currency_accounts(company, [currency])
+    return account(company, f"{'311' if kind == 'Customer' else '321'}.{currency}")
 
 
 def supplier(name: str, tax_id: str | None = None, currency: str | None = None, company: str | None = None) -> str:

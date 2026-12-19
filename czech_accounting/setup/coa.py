@@ -129,3 +129,32 @@ def provision_czech_company(company):
     result = apply_czech_coa(company)
     setup_company_vat(company)
     return result
+
+
+@frappe.whitelist()
+def add_currency_accounts(company, currencies):
+    """Receivable (311.XXX) and payable (321.XXX) accounts in foreign currencies, e.g. ``"EUR,USD"``.
+
+    ERPNext posts an invoice in a foreign currency only to a party account in that currency. Each
+    account sits next to its CZK twin with the same type. Idempotent.
+    """
+    frappe.only_for("Accounts Manager")
+    if isinstance(currencies, str):
+        currencies = [c.strip().upper() for c in currencies.split(",") if c.strip()]
+    created = []
+    for currency in currencies:
+        if not frappe.db.exists("Currency", currency):
+            frappe.throw(_("Unknown currency {0}").format(currency))
+        for base in ("311", "321"):
+            number = f"{base}.{currency}"
+            if frappe.db.exists("Account", {"company": company, "account_number": number}):
+                continue
+            twin = frappe.get_doc("Account", frappe.db.get_value("Account", {"company": company, "account_number": base}, "name"))
+            frappe.get_doc({
+                "doctype": "Account", "company": company, "account_name": f"{twin.account_name} {currency}",
+                "account_number": number, "parent_account": twin.parent_account, "account_type": twin.account_type,
+                "account_currency": currency, "is_group": 0,
+            }).insert(ignore_permissions=True)
+            created.append(number)
+    return created
+

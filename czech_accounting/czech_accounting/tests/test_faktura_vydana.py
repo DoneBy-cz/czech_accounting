@@ -63,6 +63,8 @@ def _make_invoice(company, acc, cost_center):
     si.customer = CUSTOMER
     si.posting_date = si.due_date = nowdate()
     si.cz_duzp = nowdate()  # datum uskutečnění zdanitelného plnění — required by Stream 2's validator
+    si.cz_vat_supply_type = "Domestic"
+    si.cz_vat_rate = "21"
     si.debit_to = acc["311"]
     si.append("items", {
         "item_code": ITEM, "qty": 1, "rate": NET,
@@ -115,7 +117,8 @@ def _ensure_accounts(company, abbr):
     return {
         "311": _account(company, abbr, "311901", "Odběratelé (FV test)", "Asset", "Receivable"),
         "602": _account(company, abbr, "602901", "Tržby ze služeb (FV test)", "Income", ""),
-        "343": _account(company, abbr, "343901", "DPH na výstupu (FV test)", "Liability", "Tax"),
+        # Output VAT posts to the real 343.200 leaf: the Czech VAT rules accept no other account.
+        "343": frappe.db.get_value("Account", {"company": company, "account_number": "343.200"}, "name"),
     }
 
 

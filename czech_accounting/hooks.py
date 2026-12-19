@@ -30,9 +30,27 @@ before_tests = "czech_accounting.testing.before_tests"
 # Stream 2 — boundary validation on the invoice agendas (require DUZP on VAT
 # documents; warn on reverse-charge / supply-type mismatch).
 doc_events = {
-    "Sales Invoice": {"validate": "czech_accounting.doc_events.validate_sales_invoice"},
-    "Purchase Invoice": {"validate": "czech_accounting.doc_events.validate_purchase_invoice"},
+    "Sales Invoice": {
+        "before_validate": "czech_accounting.vat.invoices.before_validate_sales_invoice",
+        "validate": [
+            "czech_accounting.doc_events.validate_sales_invoice",
+            "czech_accounting.vat.invoices.validate_sales_invoice",
+        ],
+        "before_submit": "czech_accounting.vat.invoices.before_submit_invoice",
+    },
+    "Purchase Invoice": {
+        "before_validate": "czech_accounting.vat.invoices.before_validate_purchase_invoice",
+        "validate": [
+            "czech_accounting.doc_events.validate_purchase_invoice",
+            "czech_accounting.vat.invoices.validate_purchase_invoice",
+        ],
+        "before_submit": "czech_accounting.vat.invoices.before_submit_invoice",
+    },
+    "Payment Entry": {"before_validate": "czech_accounting.vat.invoices.before_validate_payment_entry"},
+    "Bank Transaction": {"validate": "czech_accounting.bank.statement_import.validate_bank_transaction"},
     # After the asset is submitted (and ERPNext has built its straight-line schedules), replace
     # the CZ-Daňové odpisy schedule with statutory § 31/§ 32 amounts, after the commit.
     "Asset": {"on_submit": "czech_accounting.assets.cz_ads.apply_after_submit"},
 }
+
+doctype_js = {"Bank Account": "public/js/bank_account.js"}

@@ -69,27 +69,29 @@ def purchase_tax_rows(rate, input_account):
 
 
 def reverse_charge_rows(rate, input_account, output_account):
-	"""Přenesená daňová povinnost (§ 92) self-assessment — nets to zero.
+	"""Self-assessed purchase (PDP § 92a, EU acquisition, § 9/1 services) — nets to zero.
 
-	The buyer self-assesses output VAT (credit) and claims the matching input VAT
-	(debit) at the same base and rate, on 343.200 (output) and 343.100 (input). The two rows
-	cancel in the invoice grand total, so only the net is paid to the supplier,
-	and the 343 group nets to zero. Covers §92e construction PDP.
+	On a Purchase Invoice an "Add" row is debited and a "Deduct" row credited. The buyer claims the
+	input VAT (debit 343.100, Add) and self-assesses the output VAT (credit 343.200, Deduct) at the
+	same base and rate. The two rows cancel in the invoice grand total, so only the net is paid to the
+	supplier, and the 343 group nets to zero.
 	"""
 	return [
 		{
 			"charge_type": "On Net Total",
-			"account_head": output_account,
+			"account_head": input_account,
 			"rate": rate,
 			"add_deduct_tax": "Add",
-			"description": f"PDP {rate:g} % — samovyměření DPH na výstupu",
+			"category": "Total",
+			"description": f"PDP {rate:g} % — nárok na odpočet DPH na vstupu",
 		},
 		{
 			"charge_type": "On Net Total",
-			"account_head": input_account,
+			"account_head": output_account,
 			"rate": rate,
 			"add_deduct_tax": "Deduct",
-			"description": f"PDP {rate:g} % — nárok na odpočet DPH na vstupu",
+			"category": "Total",
+			"description": f"PDP {rate:g} % — samovyměření DPH na výstupu",
 		},
 	]
 

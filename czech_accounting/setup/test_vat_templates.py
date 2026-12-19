@@ -15,7 +15,7 @@ from czech_accounting.setup.vat_templates import (
 )
 
 # Distinct sample account names so the tests prove the builder wires the Add row
-# to the output arg and the Deduct row to the input arg. Production passes the
+# to the input arg and the Deduct row to the output arg. Production passes the
 # single synthetic 343 for both.
 INPUT = "input-vat-account"
 OUTPUT = "output-vat-account"
@@ -48,12 +48,13 @@ class TestVATTaxRows(unittest.TestCase):
 			total = sum(_signed_amount(r, base) for r in rows)
 			self.assertAlmostEqual(total, 0.0, places=6)
 
-	def test_reverse_charge_wires_add_to_output_deduct_to_input(self):
+	def test_reverse_charge_debits_input_and_credits_output(self):
+		# A purchase "Add" row is a debit, "Deduct" a credit: input VAT is debited, output VAT credited.
 		rows = reverse_charge_rows(21.0, INPUT, OUTPUT)
 		add = next(r for r in rows if r.get("add_deduct_tax") == "Add")
 		deduct = next(r for r in rows if r.get("add_deduct_tax") == "Deduct")
-		self.assertEqual(add["account_head"], OUTPUT)   # self-assessed output
-		self.assertEqual(deduct["account_head"], INPUT)  # claimed input
+		self.assertEqual(add["account_head"], INPUT)     # claimed input (debit)
+		self.assertEqual(deduct["account_head"], OUTPUT)  # self-assessed output (credit)
 
 	def test_rates_never_include_abolished_15_percent(self):
 		self.assertNotIn(15.0, VAT_RATES_2024_01_01.values())

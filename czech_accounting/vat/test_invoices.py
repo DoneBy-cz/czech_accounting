@@ -48,11 +48,10 @@ class CzechVATTestCase(IntegrationTestCase):
         super().setUpClass()
         cls.tag = frappe.generate_hash(length=6).upper()
         cls.company = new_czech_company(cls.tag)
-        frappe.db.set_value("Company", cls.company, {
-            "exchange_gain_loss_account": account(cls.company, "563"),
-            "default_advance_paid_account": account(cls.company, "314"),
-            "book_advance_payments_in_separate_party_account": 1,
-        })
+        from czech_accounting.setup.coa import set_company_defaults
+
+        set_company_defaults(cls.company, "exchange_gain_loss_account:563,default_advance_paid_account:314,"
+                                          "book_advance_payments_in_separate_party_account:1")
         cls.cz = supplier(f"Dodavatel CZ {cls.tag}", f"CZ1{cls.tag}")
 
     def no(self, suffix):

@@ -158,3 +158,35 @@ def add_currency_accounts(company, currencies):
             created.append(number)
     return created
 
+
+@frappe.whitelist()
+def set_company_defaults(company, defaults):
+    """Set company defaults by account number, e.g. ``"default_income_account:602,default_expense_account:518"``.
+
+    Values of Link fields to Account are account numbers of the company's chart; Check fields take 0/1.
+    For company-specific configuration kept outside the app (deployment recipe, onboarding).
+    """
+    frappe.only_for("Accounts Manager")
+    if isinstance(defaults, str):
+        defaults = dict(item.split(":", 1) for item in defaults.split(",") if item.strip())
+    meta = frappe.get_meta("Company")
+    values = {}
+    for field, value in defaults.items():
+        field, value = field.strip(), str(value).strip()
+        df = meta.get_field(field)
+        if not df:
+            frappe.throw(_("Company has no field {0}").format(field))
+        if df.fieldtype == "Check":
+            values[field] = int(value)
+        elif df.fieldtype == "Link" and df.options == "Account":
+            account = frappe.db.get_value("Account", {"company": company, "account_number": value, "is_group": 0}, "name")
+            if not account:
+                frappe.throw(_("Company {0} has no posting account {1}").format(company, value))
+            values[field] = account
+        else:
+            frappe.throw(_("Field {0} is neither an account nor a check box").format(field))
+    doc = frappe.get_doc("Company", company)
+    doc.update(values)
+    doc.save()
+    return values
+

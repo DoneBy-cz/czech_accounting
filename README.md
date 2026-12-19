@@ -14,13 +14,13 @@ Tkachenko (MIT), with its full history, and continues here.
 |---|---|
 | Chart of accounts | Statutory chart per Decree 500/2002 Coll., built on a new company in one call (`provision_czech_company`), foreign-currency receivable/payable accounts (`add_currency_accounts`) |
 | Statements | Rozvaha, Výkaz zisku a ztráty (druhové členění), Účetní deník, Nezařazené účty, Nedokončená výroba |
-| VAT (DPH) | Tax templates 21 % / 12 % and PDP; the invoice's VAT supply type fills and checks the tax rows; DUZP, date received and VAT period (§ 73(2)); report **Řádky přiznání DPH** (DPHDP3 lines) |
+| VAT (DPH) | Tax templates 21 % / 12 % and PDP; the invoice's VAT supply type fills and checks the tax rows; DUZP, date received and VAT period (§ 73(2)); report **Řádky přiznání DPH** (DPHDP3 lines); XML builders for the return (DPHDP3) and control statement (DPHKH1) in `czech_accounting.vat.epo`, tested against the official EPO XSDs |
 | Invoices | Czech tax invoice print format, variable symbol, duplicate guard for received invoices (supplier + number, document and file fingerprint) that holds under concurrent imports |
 | Bank | Statement import from camt.053 (XML) and CSV on the Bank Account form; re-importing never duplicates; invoices suggested by variable symbol |
 | Assets | Tax depreciation per § 31 / § 32 of the Income Tax Act next to accounting depreciation |
 | API | `czech_accounting.api.import_received_invoice` and `import_bank_statement` for integrations and agents, under the caller's permissions |
 
-Not yet: control statement (DPHKH1) and return (DPHDP3) XML for the tax portal, EC sales list,
+Not yet: a button or report that downloads the DPHDP3/DPHKH1 XML from ERPNext data, EC sales list,
 ČNB exchange rates, ARES lookup, QR payment on invoices, ISDOC. See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Requirements

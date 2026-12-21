@@ -348,5 +348,33 @@
   "read_only": 1,
   "no_copy": 1,
   "description": "Fingerprint from the statement import; the same transaction is never imported twice."
+ },
+ {
+  "doctype": "Custom Field",
+  "name": "Sales Invoice-cz_reverse_charge_code",
+  "module": "Czech Accounting",
+  "dt": "Sales Invoice",
+  "fieldname": "cz_reverse_charge_code",
+  "label": "Reverse charge code (§ 92a)",
+  "fieldtype": "Data",
+  "insert_after": "cz_vat_rate",
+  "translatable": 0,
+  "length": 3,
+  "depends_on": "eval:doc.cz_vat_supply_type == 'Reverse charge (§ 92)'",
+  "description": "Kód předmětu plnění for the control statement (A.1 / B.1), e.g. 4 for construction work (§ 92e); see the instructions to the control statement."
+ },
+ {
+  "doctype": "Custom Field",
+  "name": "Purchase Invoice-cz_reverse_charge_code",
+  "module": "Czech Accounting",
+  "dt": "Purchase Invoice",
+  "fieldname": "cz_reverse_charge_code",
+  "label": "Reverse charge code (§ 92a)",
+  "fieldtype": "Data",
+  "insert_after": "cz_vat_rate",
+  "translatable": 0,
+  "length": 3,
+  "depends_on": "eval:doc.cz_vat_supply_type == 'Reverse charge (§ 92)'",
+  "description": "Kód předmětu plnění for the control statement (A.1 / B.1), e.g. 4 for construction work (§ 92e); see the instructions to the control statement."
  }
 ]

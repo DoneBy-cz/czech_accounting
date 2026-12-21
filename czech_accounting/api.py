@@ -10,10 +10,22 @@ from frappe import _
 from frappe.utils import flt
 
 from czech_accounting.bank.statement_import import import_statement
+from czech_accounting.integrations.ares import AresError, fetch_subject
 from czech_accounting.vat.invoices import account, lock_company
 
 DEFAULT_EXPENSE_ACCOUNT = "518"
 PAYABLE_ACCOUNT = "321"
+
+
+@frappe.whitelist()
+def lookup_ares(ico: str):
+    """Company data from ARES for an IČO, as a suggestion for the Customer / Supplier form; never writes."""
+    if not (frappe.has_permission("Customer", "read") or frappe.has_permission("Supplier", "read")):
+        frappe.throw(_("You need read permission on Customer or Supplier to look up ARES."), frappe.PermissionError)
+    try:
+        return fetch_subject(ico)
+    except AresError as e:
+        frappe.throw(_(e.template).format(*e.args_), title=_("ARES"))
 
 
 @frappe.whitelist()

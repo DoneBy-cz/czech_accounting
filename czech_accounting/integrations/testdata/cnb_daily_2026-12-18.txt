@@ -1,0 +1,32 @@
+18.12.2026 #243
+země|měna|množství|kód|kurz
+Austrálie|dolar|1|AUD|14,802
+Brazílie|real|1|BRL|4,029
+Čína|žen-min-pi|1|CNY|3,413
+Dánsko|koruna|1|DKK|3,277
+EMU|euro|1|EUR|24,500
+Filipíny|peso|100|PHP|35,674
+Hongkong|dolar|1|HKD|2,920
+Indie|rupie|100|INR|24,784
+Indonesie|rupie|1000|IDR|1,243
+Island|koruna|100|ISK|17,962
+Izrael|nový šekel|1|ILS|6,900
+Japonsko|jen|100|JPY|14,167
+Jižní Afrika|rand|1|ZAR|1,291
+Kanada|dolar|1|CAD|15,852
+Korejská republika|won|100|KRW|1,701
+Maďarsko|forint|100|HUF|6,699
+Malajsie|ringgit|1|MYR|5,465
+Mexiko|peso|1|MXN|1,145
+MMF|ZPČ|1|XDR|30,379
+Norsko|koruna|1|NOK|2,289
+Nový Zéland|dolar|1|NZD|12,256
+Polsko|zlotý|1|PLN|5,522
+Rumunsko|leu|1|RON|4,580
+Singapur|dolar|1|SGD|17,577
+Švédsko|koruna|1|SEK|2,172
+Švýcarsko|frank|1|CHF|26,362
+Thajsko|baht|100|THB|66,914
+Turecko|lira|100|TRY|44,497
+USA|dolar|1|USD|22,878
+Velká Británie|libra|1|GBP|29,292

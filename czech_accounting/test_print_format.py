@@ -1,0 +1,41 @@
+# Copyright (c) 2026, DoneBy s.r.o. and contributors
+# For license information, see license.txt
+"""The Czech tax invoice print format renders in Frappe's safe Jinja, with and without QR Platba."""
+import frappe
+from frappe.tests import IntegrationTestCase
+
+from czech_accounting.testing import account, customer, new_czech_company, sales_invoice
+
+IBAN = "CZ6508000000192000145399"
+
+
+class TestCzechTaxInvoicePrint(IntegrationTestCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.company = new_czech_company(frappe.generate_hash(length=6).upper())
+        cls.customer = customer("Print Test Customer")
+
+    def render(self, company=None):
+        invoice = sales_invoice(company or self.company, self.customer, "2026-12-18", 10000, "Domestic", due_date="2026-12-31")
+        # Only the print format body: the full print view needs built assets, which CI does not have.
+        from frappe.www.printview import get_rendered_template
+
+        return get_rendered_template(frappe.get_doc("Sales Invoice", invoice.name),
+                                     print_format=frappe.get_doc("Print Format", "Czech Tax Invoice"), no_letterhead=1)
+
+    def test_without_bank_account_there_is_no_qr(self):
+        company = new_czech_company(frappe.generate_hash(length=6).upper())
+        html = self.render(company)
+        self.assertIn(company, html)
+        self.assertNotIn("QR Platba", html)
+
+    def test_with_company_iban_there_is_qr(self):
+        if not frappe.db.exists("Bank", "Print Test Bank"):
+            frappe.get_doc({"doctype": "Bank", "bank_name": "Print Test Bank"}).insert()
+        frappe.get_doc({"doctype": "Bank Account", "account_name": f"CZK {self.company}", "bank": "Print Test Bank", "company": self.company,
+                        "is_company_account": 1, "is_default": 1, "account": account(self.company, "221001"),
+                        "iban": IBAN}).insert()
+        html = self.render()
+        self.assertIn("QR Platba", html)
+        self.assertRegex(html, r'src="data:image/(svg\+xml|png)')

@@ -22,6 +22,11 @@ CHART_FILE = ("chart_of_accounts", "cz_coa.json")
 # set_default_accounts cannot map one because the Czech chart has no account named "Round Off".
 ROUND_OFF_ACCOUNT_NUMBER = "548"
 
+# 389 Dohadné účty pasivní — goods or services received but not yet invoiced. ERPNext 16 refuses to
+# submit a Purchase Invoice while the company has no "Stock Received But Not Billed" account, and
+# set_default_accounts does not map one.
+RECEIVED_NOT_BILLED_ACCOUNT_NUMBER = "389"
+
 # apply_czech_coa deletes and rebuilds the company's accounts, so it must only run on a company
 # with no bookkeeping yet: not merely no posted GL entries, but no transactional documents at
 # all, since drafts (docstatus=0) reference accounts without creating GL entries.
@@ -65,10 +70,18 @@ def apply_czech_coa(company):
                 )
             )
 
+    # ERPNext seeds a new Czech company with Item Tax Templates linked to its default accounts;
+    # unset_existing_data deletes sales/purchase templates but not those, so the rebuild would
+    # stop on a LinkExistsError. Remove the seeded templates first.
+    from czech_accounting.setup.vat_templates import purge_default_tax_setup
+
+    purge_default_tax_setup(company)
     unset_existing_data(company)
     create_charts(company, custom_chart=load_cz_chart()["tree"])
     set_default_accounts(company)
     set_round_off_account(company)
+    set_received_not_billed_account(company)
+    set_advance_account_types(company)
     frappe.db.commit()
 
     return {"company": company, "accounts": frappe.db.count("Account", {"company": company})}
@@ -93,6 +106,33 @@ def set_round_off_account(company):
     )
 
 
+def set_received_not_billed_account(company):
+    """Point the company's Stock Received But Not Billed account at 389 so purchase invoices submit."""
+    account = frappe.db.get_value(
+        "Account",
+        {"company": company, "account_number": RECEIVED_NOT_BILLED_ACCOUNT_NUMBER, "is_group": 0},
+        "name",
+    )
+    if account and not frappe.get_cached_value("Company", company, "stock_received_but_not_billed"):
+        frappe.db.set_value("Company", company, "stock_received_but_not_billed", account)
+
+
+# ERPNext accepts a separate advance account only with the party type of the advance: 314 (advances
+# paid, asset) is Payable, 324 (advances received, liability) is Receivable. Set after the company
+# defaults, otherwise ERPNext could pick 324 as the default receivable account.
+ADVANCE_ACCOUNT_TYPES = {"314": "Payable", "324": "Receivable"}
+
+
+def set_advance_account_types(company=None):
+    """Give the advance accounts 314 and 324 the account type ERPNext requires (all companies if None)."""
+    for number, account_type in ADVANCE_ACCOUNT_TYPES.items():
+        filters = {"account_number": number, "is_group": 0, "account_type": ("in", ("", None))}
+        if company:
+            filters["company"] = company
+        for name in frappe.get_all("Account", filters, pluck="name"):
+            frappe.db.set_value("Account", name, "account_type", account_type)
+
+
 @frappe.whitelist()
 def provision_czech_company(company):
     """Go-live in one call: build the Czech chart, then the Czech VAT setup.
@@ -106,3 +146,64 @@ def provision_czech_company(company):
     result = apply_czech_coa(company)
     setup_company_vat(company)
     return result
+
+
+@frappe.whitelist()
+def add_currency_accounts(company, currencies):
+    """Receivable (311.XXX) and payable (321.XXX) accounts in foreign currencies, e.g. ``"EUR,USD"``.
+
+    ERPNext posts an invoice in a foreign currency only to a party account in that currency. Each
+    account sits next to its CZK twin with the same type. Idempotent.
+    """
+    frappe.only_for("Accounts Manager")
+    if isinstance(currencies, str):
+        currencies = [c.strip().upper() for c in currencies.split(",") if c.strip()]
+    created = []
+    for currency in currencies:
+        if not frappe.db.exists("Currency", currency):
+            frappe.throw(_("Unknown currency {0}").format(currency))
+        for base in ("311", "321"):
+            number = f"{base}.{currency}"
+            if frappe.db.exists("Account", {"company": company, "account_number": number}):
+                continue
+            twin = frappe.get_doc("Account", frappe.db.get_value("Account", {"company": company, "account_number": base}, "name"))
+            frappe.get_doc({
+                "doctype": "Account", "company": company, "account_name": f"{twin.account_name} {currency}",
+                "account_number": number, "parent_account": twin.parent_account, "account_type": twin.account_type,
+                "account_currency": currency, "is_group": 0,
+            }).insert(ignore_permissions=True)
+            created.append(number)
+    return created
+
+
+@frappe.whitelist()
+def set_company_defaults(company, defaults):
+    """Set company defaults by account number, e.g. ``"default_income_account:602,default_expense_account:518"``.
+
+    Values of Link fields to Account are account numbers of the company's chart; Check fields take 0/1.
+    For company-specific configuration kept outside the app (deployment recipe, onboarding).
+    """
+    frappe.only_for("Accounts Manager")
+    if isinstance(defaults, str):
+        defaults = dict(item.split(":", 1) for item in defaults.split(",") if item.strip())
+    meta = frappe.get_meta("Company")
+    values = {}
+    for field, value in defaults.items():
+        field, value = field.strip(), str(value).strip()
+        df = meta.get_field(field)
+        if not df:
+            frappe.throw(_("Company has no field {0}").format(field))
+        if df.fieldtype == "Check":
+            values[field] = int(value)
+        elif df.fieldtype == "Link" and df.options == "Account":
+            account = frappe.db.get_value("Account", {"company": company, "account_number": value, "is_group": 0}, "name")
+            if not account:
+                frappe.throw(_("Company {0} has no posting account {1}").format(company, value))
+            values[field] = account
+        else:
+            frappe.throw(_("Field {0} is neither an account nor a check box").format(field))
+    doc = frappe.get_doc("Company", company)
+    doc.update(values)
+    doc.save()
+    return values
+

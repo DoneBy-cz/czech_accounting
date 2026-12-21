@@ -43,7 +43,7 @@
   "label": "VAT Supply Type",
   "fieldtype": "Select",
   "insert_after": "cz_vat_section",
-  "options": "\nDomestic\nEU acquisition\nEU supply\nImport (third country)\nExport (third country)\nReverse charge (§ 92)\nExempt with credit (§ 63)\nExempt without credit (§ 51)\nOut of scope",
+  "options": "\nDomestic\nEU acquisition\nEU supply\nEU service (§ 9/1)\nThird-country service (§ 9/1)\nImport (third country)\nExport (third country)\nReverse charge (§ 92)\nExempt with credit (§ 63)\nExempt without credit (§ 51)\nOut of scope",
   "description": "Regime classification for DPH / kontrolní hlášení. Fields only; XML export is a later phase.",
   "translatable": 0
  },
@@ -71,7 +71,6 @@
   "options": "\nB1\nB2\nB3",
   "translatable": 0
  },
-
  {
   "doctype": "Custom Field",
   "name": "Sales Invoice-cz_duzp",
@@ -104,7 +103,7 @@
   "label": "VAT Supply Type",
   "fieldtype": "Select",
   "insert_after": "cz_vat_section",
-  "options": "\nDomestic\nEU acquisition\nEU supply\nImport (third country)\nExport (third country)\nReverse charge (§ 92)\nExempt with credit (§ 63)\nExempt without credit (§ 51)\nOut of scope",
+  "options": "\nDomestic\nEU acquisition\nEU supply\nEU service (§ 9/1)\nThird-country service (§ 9/1)\nImport (third country)\nExport (third country)\nReverse charge (§ 92)\nExempt with credit (§ 63)\nExempt without credit (§ 51)\nOut of scope",
   "description": "Regime classification for DPH / kontrolní hlášení. Fields only; XML export is a later phase.",
   "translatable": 0
  },
@@ -132,7 +131,6 @@
   "options": "\nA1\nA2\nA3\nA4\nA5",
   "translatable": 0
  },
-
  {
   "doctype": "Custom Field",
   "name": "Payment Entry-cz_payment_symbols_section",
@@ -178,7 +176,6 @@
   "insert_after": "cz_constant_symbol",
   "translatable": 0
  },
-
  {
   "doctype": "Custom Field",
   "name": "Bank Transaction-cz_payment_symbols_section",
@@ -223,5 +220,133 @@
   "fieldtype": "Data",
   "insert_after": "cz_constant_symbol",
   "translatable": 0
+ },
+ {
+  "doctype": "Custom Field",
+  "name": "Purchase Invoice-cz_vat_rate",
+  "module": "Czech Accounting",
+  "dt": "Purchase Invoice",
+  "fieldname": "cz_vat_rate",
+  "label": "VAT Rate (%)",
+  "fieldtype": "Select",
+  "insert_after": "cz_vat_supply_type",
+  "translatable": 0,
+  "options": "21\n12",
+  "default": "21",
+  "description": "Sazba DPH dokladu. Since 2024-01-01: 21 % standard, 12 % reduced."
+ },
+ {
+  "doctype": "Custom Field",
+  "name": "Sales Invoice-cz_vat_rate",
+  "module": "Czech Accounting",
+  "dt": "Sales Invoice",
+  "fieldname": "cz_vat_rate",
+  "label": "VAT Rate (%)",
+  "fieldtype": "Select",
+  "insert_after": "cz_vat_supply_type",
+  "translatable": 0,
+  "options": "21\n12",
+  "default": "21",
+  "description": "Sazba DPH dokladu. Since 2024-01-01: 21 % standard, 12 % reduced."
+ },
+ {
+  "doctype": "Custom Field",
+  "name": "Purchase Invoice-cz_vat_period",
+  "module": "Czech Accounting",
+  "dt": "Purchase Invoice",
+  "fieldname": "cz_vat_period",
+  "label": "VAT Period (YYYY-MM)",
+  "fieldtype": "Data",
+  "insert_after": "cz_kh_section",
+  "translatable": 0,
+  "length": 7,
+  "in_standard_filter": 1,
+  "no_copy": 1,
+  "description": "Období DPH. Empty = the earliest allowed period (date received or DUZP, § 73(2))."
+ },
+ {
+  "doctype": "Custom Field",
+  "name": "Sales Invoice-cz_vat_period",
+  "module": "Czech Accounting",
+  "dt": "Sales Invoice",
+  "fieldname": "cz_vat_period",
+  "label": "VAT Period (YYYY-MM)",
+  "fieldtype": "Data",
+  "insert_after": "cz_kh_section",
+  "translatable": 0,
+  "length": 7,
+  "in_standard_filter": 1,
+  "no_copy": 1,
+  "description": "Období DPH. Empty = the DUZP period."
+ },
+ {
+  "doctype": "Custom Field",
+  "name": "Purchase Invoice-cz_variable_symbol",
+  "module": "Czech Accounting",
+  "dt": "Purchase Invoice",
+  "fieldname": "cz_variable_symbol",
+  "label": "Variable Symbol",
+  "fieldtype": "Data",
+  "insert_after": "cz_vat_period",
+  "translatable": 0,
+  "length": 10,
+  "in_standard_filter": 1,
+  "description": "Variabilní symbol. Empty = digits of the supplier's invoice number."
+ },
+ {
+  "doctype": "Custom Field",
+  "name": "Sales Invoice-cz_variable_symbol",
+  "module": "Czech Accounting",
+  "dt": "Sales Invoice",
+  "fieldname": "cz_variable_symbol",
+  "label": "Variable Symbol",
+  "fieldtype": "Data",
+  "insert_after": "cz_vat_period",
+  "translatable": 0,
+  "length": 10,
+  "in_standard_filter": 1,
+  "description": "Variabilní symbol. Empty = digits of the invoice number."
+ },
+ {
+  "doctype": "Custom Field",
+  "name": "Purchase Invoice-cz_document_hash",
+  "module": "Czech Accounting",
+  "dt": "Purchase Invoice",
+  "fieldname": "cz_document_hash",
+  "label": "Document Fingerprint",
+  "fieldtype": "Data",
+  "insert_after": "cz_variable_symbol",
+  "translatable": 0,
+  "read_only": 1,
+  "no_copy": 1,
+  "description": "SHA-256 of supplier, number, date, currency and total; prevents a second liability from the same invoice."
+ },
+ {
+  "doctype": "Custom Field",
+  "name": "Purchase Invoice-cz_file_hash",
+  "module": "Czech Accounting",
+  "dt": "Purchase Invoice",
+  "fieldname": "cz_file_hash",
+  "label": "Source File Fingerprint",
+  "fieldtype": "Data",
+  "insert_after": "cz_document_hash",
+  "translatable": 0,
+  "read_only": 1,
+  "no_copy": 1,
+  "description": "SHA-256 of the original file (PDF, ISDOC, e-mail) when the invoice was imported from a file."
+ },
+ {
+  "doctype": "Custom Field",
+  "name": "Bank Transaction-cz_transaction_hash",
+  "module": "Czech Accounting",
+  "dt": "Bank Transaction",
+  "fieldname": "cz_transaction_hash",
+  "label": "Transaction Fingerprint",
+  "fieldtype": "Data",
+  "insert_after": "cz_specific_symbol",
+  "translatable": 0,
+  "read_only": 1,
+  "no_copy": 1,
+  "description": "Fingerprint from the statement import; the same transaction is never imported twice."
  }
 ]

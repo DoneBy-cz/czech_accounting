@@ -18,6 +18,8 @@ The IntegrationTestCase transaction is rolled back, so no data survives the test
 """
 
 import frappe
+
+from czech_accounting.testing import test_company
 from frappe.tests import IntegrationTestCase
 from frappe.utils import nowdate
 
@@ -80,7 +82,7 @@ class TestRozvaha(IntegrationTestCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls.company = frappe.get_all("Company", limit=1, pluck="name")[0]
+        cls.company = test_company()
         cls.abbr = frappe.get_cached_value("Company", cls.company, "abbr")
         cls.cost_center = frappe.get_cached_value("Company", cls.company, "cost_center")
         cls.date = nowdate()

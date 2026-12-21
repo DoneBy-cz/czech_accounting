@@ -2,6 +2,8 @@
 # For license information, see license.txt
 """The Nezařazené účty report flags posting accounts that lack a CZ- statement category."""
 import frappe
+
+from czech_accounting.testing import test_company
 from frappe.tests import IntegrationTestCase
 
 from czech_accounting.czech_accounting.report.nezarazene_ucty import nezarazene_ucty
@@ -9,7 +11,7 @@ from czech_accounting.czech_accounting.report.nezarazene_ucty import nezarazene_
 
 class TestNezarazeneUcty(IntegrationTestCase):
     def test_flags_uncategorized_posting_account(self):
-        company = frappe.get_all("Company", limit=1, pluck="name")[0]
+        company = test_company()
         abbr = frappe.get_cached_value("Company", company, "abbr")
         parent = frappe.db.get_value(
             "Account",

@@ -1,64 +1,65 @@
 # czech_accounting
 
-A Frappe app that extends **ERPNext** with Czech accounting behavior: statutory chart of
-accounts, financial statements, VAT/DPH exports, ISDOC, ARES lookup, and assisted data
-entry.
+Czech statutory accounting for **ERPNext**: a Frappe app for any Czech company (s.r.o., a.s.,
+OSVČ keeping double-entry books). It is an **extension, not a fork**: official `frappe` and
+`erpnext` run unmodified and everything Czech lives in this app.
 
-It is an **extension, not a fork**. Official `frappe` and `erpnext` are used unmodified;
-all Czech-specific behavior lives in this app.
+Maintained by [DoneBy](https://doneby.cz). It started as a copy of
+[hlebtkachenko/czech_accounting](https://github.com/hlebtkachenko/czech_accounting) by Hleb
+Tkachenko (MIT), with its full history, and continues here.
 
-Status: initial scaffold. No accounting content yet.
+## What it does
 
-## Dependency
+| Area | Features |
+|---|---|
+| Chart of accounts | Statutory chart per Decree 500/2002 Coll., built on a new company in one call (`provision_czech_company`), foreign-currency receivable/payable accounts (`add_currency_accounts`) |
+| Statements | Rozvaha, Výkaz zisku a ztráty (druhové členění), Účetní deník, Nezařazené účty, Nedokončená výroba |
+| VAT (DPH) | Tax templates 21 % / 12 % and PDP; the invoice's VAT supply type fills and checks the tax rows; DUZP, date received and VAT period (§ 73(2)); report **Řádky přiznání DPH** (DPHDP3 lines) |
+| Invoices | Czech tax invoice print format, variable symbol, duplicate guard for received invoices (supplier + number, document and file fingerprint) that holds under concurrent imports |
+| Bank | Statement import from camt.053 (XML) and CSV on the Bank Account form; re-importing never duplicates; invoices suggested by variable symbol |
+| Assets | Tax depreciation per § 31 / § 32 of the Income Tax Act next to accounting depreciation |
+| API | `czech_accounting.api.import_received_invoice` and `import_bank_statement` for integrations and agents, under the caller's permissions |
 
-Installs only on a site that already has ERPNext:
+Not yet: control statement (DPHKH1) and return (DPHDP3) XML for the tax portal, EC sales list,
+ČNB exchange rates, ARES lookup, QR payment on invoices, ISDOC. See [docs/ROADMAP.md](docs/ROADMAP.md).
 
-```
-frappe
-  └── erpnext
-        └── czech_accounting
-```
+## Requirements
 
-This is enforced by `required_apps = ["erpnext"]`.
+Frappe and ERPNext 16 on MariaDB (the database ERPNext supports natively). The app declares
+`required_apps = ["erpnext"]`.
 
 ## Install
 
-On a Frappe bench that already has ERPNext:
-
 ```bash
-bench get-app https://github.com/hlebtkachenko/czech_accounting
-bench --site <your-site> install-app czech_accounting
+bench get-app https://github.com/DoneBy-cz/czech_accounting
+bench --site <site> install-app czech_accounting
+# on a new company without transactions:
+bench --site <site> execute czech_accounting.setup.coa.provision_czech_company --kwargs '{"company": "<Company>"}'
 ```
 
-## Develop
+`provision_czech_company` replaces the company's chart, so run it before the first document.
 
-Run a Frappe development bench with developer mode on:
+## Tests
 
 ```bash
-bench --site <your-site> set-config developer_mode 1
+bench --site <test-site> set-config allow_tests true
+bench --site <test-site> run-tests --app czech_accounting
+env/bin/python apps/czech_accounting/scripts/concurrency_check.py <test-site> 8   # concurrent imports, expects 1 invoice and 1 transaction
 ```
 
-- DocTypes created for the **Czech Accounting** module (with *Custom* unchecked)
-  serialize automatically to `czech_accounting/czech_accounting/doctype/...`.
-- Custom Fields or Property Setters on ERPNext/Frappe doctypes are database records;
-  snapshot them to source with:
-  ```bash
-  bench --site <your-site> export-fixtures --app czech_accounting
-  ```
-- Apply schema changes with `bench --site <your-site> migrate`.
+The tests create their own Czech company, so they run on a fresh site; CI runs them on every
+pull request (ERPNext 16, MariaDB 11.8).
 
-Then commit and push.
+## Contributing
 
-## Documentation
-
-Everything is mapped in [docs/README.md](docs/README.md): the phased build plan
-([docs/ROADMAP.md](docs/ROADMAP.md)) and the researched Frappe / ERPNext / Czech-accounting
-knowledge base ([docs/knowledge-base/](docs/knowledge-base/)).
+Issues and pull requests are welcome. Read [AGENTS.md](AGENTS.md) (rules for humans and
+agents) and [.github/CONTRIBUTING.md](.github/CONTRIBUTING.md). Statutory outputs (chart, VAT,
+statements) need a test with hand-written expected values.
 
 ## Safety
 
-This repository is public and contains source only. Never commit credentials, `.env`
-files, keys, backups, or any accounting or customer data.
+This repository is public and contains source only. Never commit credentials, `.env` files,
+keys, backups, or any accounting or customer data.
 
 ## License
 

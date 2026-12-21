@@ -6,6 +6,8 @@ leaves. The failure mode that matters: the purge deleting a real Czech template 
 a numbered account) and taking the company's VAT config down with it.
 """
 import frappe
+
+from czech_accounting.testing import test_company
 from frappe.tests import IntegrationTestCase
 
 from czech_accounting.setup.vat_templates import purge_default_tax_setup
@@ -17,7 +19,7 @@ class TestPurgeDefaultTaxSetup(IntegrationTestCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls.company = frappe.get_all("Company", limit=1, pluck="name")[0]
+        cls.company = test_company()
 
     def tearDown(self):
         for name in frappe.get_all(

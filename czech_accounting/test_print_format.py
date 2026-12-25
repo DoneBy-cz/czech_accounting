@@ -1,6 +1,6 @@
 # Copyright (c) 2026, DoneBy s.r.o. and contributors
 # For license information, see license.txt
-"""The Czech tax invoice print format renders in Frappe's safe Jinja, with and without QR Platba."""
+"""The Czech tax invoice (with and without QR Platba) and quotation print formats render in Frappe's safe Jinja."""
 import frappe
 from frappe.tests import IntegrationTestCase
 
@@ -39,3 +39,18 @@ class TestCzechTaxInvoicePrint(IntegrationTestCase):
         html = self.render()
         self.assertIn("QR Platba", html)
         self.assertRegex(html, r'src="data:image/(svg\+xml|png)')
+
+    def test_quotation(self):
+        from frappe.www.printview import get_rendered_template
+
+        from czech_accounting.setup.vat_templates import sales_tax_rows
+
+        quotation = frappe.get_doc({
+            "doctype": "Quotation", "quotation_to": "Customer", "party_name": self.customer, "company": self.company,
+            "transaction_date": "2026-12-18", "valid_till": "2026-12-31", "currency": "CZK", "conversion_rate": 1,
+            "items": [{"item_name": "Montáž", "description": "Montáž", "qty": 2, "rate": 5000, "uom": "Nos"}],
+            "taxes": sales_tax_rows(21, account(self.company, "343.200")), "terms": "Platba převodem do 14 dnů."}).insert()
+        html = get_rendered_template(quotation, print_format=frappe.get_doc("Print Format", "Czech Quotation"), no_letterhead=1)
+        for text in ("Cenová nabídka", "Montáž", frappe.utils.formatdate("2026-12-31"), "DPH 21 % na výstupu",
+                     frappe.utils.fmt_money(12100, currency="CZK"), "Platba převodem do 14 dnů."):
+            self.assertIn(text, html)

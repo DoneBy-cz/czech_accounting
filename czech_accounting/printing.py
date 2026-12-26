@@ -1,0 +1,74 @@
+"""Jinja helpers for the Czech print formats (templates/print/czech_document.html)."""
+
+import base64
+import json
+import mimetypes
+import re
+from pathlib import Path
+
+from czech_accounting.qr_payment import company_iban, normalize_iban
+
+FONTS = Path(__file__).parent / "fonts"  # Montserrat, subset to the Latin script (licence in fonts/OFL.txt)
+
+
+def print_font_css():
+    """@font-face rules with the font inside, so a PDF does not depend on built assets or a reachable site."""
+    return "\n".join(
+        f"@font-face {{ font-family: 'CZ Montserrat'; font-weight: {weight}; "
+        f"src: url({data_uri((FONTS / f'montserrat-{weight}.woff2').read_bytes(), 'font/woff2')}) format('woff2'); }}"
+        for weight in (400, 500, 600, 700)
+    )
+
+
+def company_logo(company):
+    """Company Logo as a data URI, for the same reason; '' when the company has none or its file is gone.
+
+    The file is read without the user's permissions, so only an image that is public or attached to this company is used.
+    """
+    import frappe
+
+    url = frappe.get_cached_value("Company", company, "company_logo")
+    mime = mimetypes.guess_type(url or "")[0] or ""
+    if not mime.startswith("image/"):
+        return ""
+    for file in frappe.get_all("File", {"file_url": url}, ["name", "is_private", "attached_to_doctype", "attached_to_name"]):
+        if not file.is_private or (file.attached_to_doctype, file.attached_to_name) == ("Company", company):
+            try:
+                return data_uri(frappe.get_doc("File", file.name).get_content(encodings=[]), mime)
+            except OSError:
+                return ""
+    return ""
+
+
+def print_accent_color(value):
+    """The value goes into CSS, so nothing but a hex colour passes; black otherwise."""
+    return value if re.fullmatch(r"#[0-9a-fA-F]{3,8}", value or "") else "#1d1d1b"
+
+
+def data_uri(content, mime):
+    return f"data:{mime};base64,{base64.b64encode(content).decode('ascii')}"
+
+
+def invoice_bank_details(doc):
+    """Account number and IBAN the invoice is payable to (the same account as in the QR code), or None."""
+    if doc.is_return:
+        return None
+    try:
+        iban = normalize_iban(company_iban(doc.company, doc.currency))
+    except ValueError:
+        return None
+    return {"account": czech_account_number(iban), "iban": " ".join(iban[i : i + 4] for i in range(0, len(iban), 4))}
+
+
+def czech_account_number(iban):
+    """'19-2000145399/0800' from a Czech IBAN (bank 4, prefix 6, number 10 digits), '' for other countries."""
+    if not iban.startswith("CZ"):
+        return ""
+    bank, prefix, number = iban[4:8], iban[8:14].lstrip("0"), iban[14:].lstrip("0")
+    return f"{prefix}-{number}/{bank}" if prefix else f"{number}/{bank}"
+
+
+def item_vat_rate(item, tax):
+    """The item's own rate for the tax row (item tax template), otherwise the rate of the row, as '21' or '12,5'."""
+    own = json.loads(item.item_tax_rate or "{}")
+    return f"{float(own.get(tax.account_head, tax.rate)):g}".replace(".", ",")

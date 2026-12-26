@@ -1,0 +1,138 @@
+{#- striptags also decodes entities, so its result still has to be escaped. -#}
+{#- Shared layout of the Czech Tax Invoice and Czech Quotation print formats. Logo: Company Logo, colour: Print Accent Color. -#}
+{%- set invoice = doc.doctype == "Sales Invoice" -%}
+{%- set company = frappe.db.get_value("Company", doc.company, ["cz_ico", "tax_id", "cz_print_color", "default_currency", "registration_details", "email", "phone_no", "website"], as_dict=True) -%}
+{%- if invoice -%}
+{%- set buyer_ico, buyer_dic = frappe.db.get_value("Customer", doc.customer, "cz_ico"), doc.tax_id -%}
+{%- elif doc.quotation_to == "Customer" -%}
+{%- set buyer_ico, buyer_dic = frappe.db.get_value("Customer", doc.party_name, ["cz_ico", "tax_id"]) -%}
+{%- endif -%}
+{%- set logo = company_logo(doc.company) -%}
+{%- set bank = invoice_bank_details(doc) if invoice else None -%}
+{%- set qr_payment = invoice_qr(doc) if invoice else "" -%}
+{%- set vat = doc.taxes[0] if doc.taxes and doc.taxes | length == 1 else None -%}
+{%- macro money(value, currency=doc.currency) -%}{{ frappe.utils.fmt_money(value, currency=currency) | replace(" ", "&nbsp;" | safe) }}{%- endmacro -%}
+{%- macro party(label, name, address, ico, dic) -%}
+<div>
+  <div class="czd-label">{{ label }}</div>
+  <div class="czd-name">{{ name | e }}</div>
+  {% if address %}<div>{{ address }}</div>{% endif %}
+  {% if ico %}<div><span class="czd-muted">IČO</span> {{ ico | e }}</div>{% endif %}
+  {% if dic %}<div><span class="czd-muted">DIČ</span> {{ dic | e }}</div>{% endif %}
+</div>
+{%- endmacro -%}
+{%- macro fact(label, value) -%}<div><div class="czd-small">{{ label }}</div><div class="czd-strong">{{ value }}</div></div>{%- endmacro -%}
+<style>
+{{ print_font_css() }}
+.print-format { margin-top: 15mm; margin-bottom: 10mm; margin-left: 17mm; margin-right: 17mm; }
+@media print { .print-format { margin: 0; } }
+.czd { --accent: {{ print_accent_color(company.cz_print_color) }}; font: 400 9pt/1.5 "CZ Montserrat", Arial, sans-serif; color: #1d1d1b; }
+.czd-head { display: flex; justify-content: space-between; align-items: flex-end; padding-bottom: 6mm; border-bottom: .6mm solid var(--accent); }
+.czd-head img { height: 12mm; max-width: 75mm; object-fit: contain; object-position: left bottom; display: block; } /* an SVG may have no size of its own */
+.czd-head > div:last-child { text-align: right; }
+.czd-number { font-size: 19pt; line-height: 1.15; font-weight: 700; letter-spacing: -.01em; margin-top: 1mm; }
+.czd-label { font-size: 7pt; font-weight: 500; letter-spacing: .14em; text-transform: uppercase; color: #71717a; }
+.czd-name { font-size: 11.5pt; font-weight: 700; margin: 1.5mm 0 .5mm; }
+.czd-muted { color: #71717a; }
+.czd-small { font-size: 7.5pt; color: #71717a; }
+.czd-strong { font-weight: 600; }
+.czd-parties { display: grid; grid-template-columns: 1fr 1fr; gap: 14mm; margin-top: 8mm; }
+.czd-facts { display: flex; justify-content: space-between; margin: 8mm 0 7mm; padding: 4mm 0; border: solid #e4e4e7; border-width: .25mm 0; }
+.czd-note { border-left: .8mm solid var(--accent); padding: 1mm 0 1mm 4mm; margin-bottom: 7mm; font-weight: 600; }
+.print-format .czd-items { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.print-format .czd-items th { font-size: 7.5pt; font-weight: 500; color: #71717a; text-align: right; padding: 0 0 2.5mm 5mm; border: 0 !important; background: none; white-space: nowrap; }
+.print-format .czd-items td { text-align: right; padding: 3mm 0 3mm 5mm; border: solid #e4e4e7; border-width: .25mm 0; white-space: nowrap; }
+.print-format .czd-items th:first-child, .print-format .czd-items td:first-child { text-align: left; padding-left: 0; }
+.print-format .czd-items td:first-child { white-space: normal; }
+.czd-items tr, .czd-end { break-inside: avoid; }
+.czd-end { display: grid; grid-template-columns: 1fr 72mm; gap: 8mm; margin-top: 8mm; font-variant-numeric: tabular-nums; }
+.czd-pay { display: flex; gap: 5mm; }
+.czd-qr { width: 30.6mm; height: 30.6mm; overflow: hidden; } /* cuts the white margin of the code, the page around it is white too */
+.czd-qr img { width: 35mm; height: 35mm; margin: -2.2mm; display: block; max-width: none; }
+.czd-pay figure { margin: 0; text-align: center; }
+.czd-pay .czd-strong { margin-bottom: 1.5mm; line-height: 1.35; }
+.czd-row { display: flex; justify-content: space-between; gap: 5mm; padding: 1mm 0; }
+.czd-total { display: flex; justify-content: space-between; align-items: baseline; border-top: .6mm solid var(--accent); margin-top: 3mm; padding-top: 3.5mm; font-weight: 700; }
+.czd-total span:last-child { font-size: 16pt; letter-spacing: -.01em; }
+.czd-terms { margin-top: 8mm; }
+.czd-foot { display: flex; justify-content: space-between; gap: 10mm; padding: 3mm 0 0; border-top: .25mm solid #e4e4e7; font-size: 7.5pt; color: #71717a; }
+.czd-foot span { white-space: nowrap; }
+@media screen { .czd-pages { display: none; } } /* only a PDF has page numbers */
+</style>
+
+<div class="czd">
+<div class="czd-head">
+  <div>{% if logo %}<img src="{{ logo }}" alt="{{ doc.company | e }}">{% else %}<div class="czd-name">{{ doc.company | e }}</div>{% endif %}</div>
+  <div><div class="czd-label">{{ "Faktura · daňový doklad" if invoice else "Cenová nabídka" }}</div><div class="czd-number">{{ doc.name | e }}</div></div>
+</div>
+
+<div class="czd-parties">
+  {{ party("Dodavatel", doc.company, doc.company_address_display, company.cz_ico, doc.company_tax_id or company.tax_id) }}
+  {{ party("Odběratel", doc.customer_name or doc.party_name, doc.address_display, buyer_ico, buyer_dic) }}
+</div>
+
+<div class="czd-facts"{% if not invoice %} style="justify-content: flex-start; gap: 20mm"{% endif %}>
+{% if invoice %}
+  {{ fact("Datum vystavení", frappe.utils.formatdate(doc.posting_date)) }}
+  {% if doc.cz_duzp %}{{ fact("Datum zdanitelného plnění", frappe.utils.formatdate(doc.cz_duzp)) }}{% endif %}
+  {% if bank %}{{ fact("Způsob úhrady", "Převodem") }}{% endif %}
+  {% if doc.due_date %}{{ fact("Datum splatnosti", frappe.utils.formatdate(doc.due_date)) }}{% endif %}
+{% else %}
+  {{ fact("Datum vystavení", frappe.utils.formatdate(doc.transaction_date)) }}
+  {% if doc.valid_till %}{{ fact("Platnost do", frappe.utils.formatdate(doc.valid_till)) }}{% endif %}
+{% endif %}
+</div>
+
+{% if invoice and doc.cz_is_reverse_charge %}<div class="czd-note">Daň odvede zákazník: přenesená daňová povinnost (§ 92 ZDPH).</div>{% endif %}
+
+<table class="czd-items">
+  <thead><tr><th>Popis</th><th>Množství</th><th>Cena za jednotku</th>{% if vat %}<th>DPH</th>{% endif %}<th>Celkem bez DPH</th></tr></thead>
+  <tbody>
+  {% for item in doc.items %}
+    {% set description = (item.description or "") | striptags | trim %}
+    <tr>
+      <td><div class="czd-strong">{{ item.item_name | e }}</div>
+        {% if not invoice and item.item_code and item.item_code != item.item_name %}<div class="czd-small">Kód {{ item.item_code | e }}</div>{% endif %}
+        {% if description and description not in (item.item_name, item.item_code) %}<div class="czd-small">{{ description | e }}</div>{% endif %}</td>
+      <td>{{ item.get_formatted("qty") }}&nbsp;{{ _(item.uom) | e }}</td>
+      <td>{{ money(item.net_rate) }}</td>
+      {% if vat %}<td>{{ item_vat_rate(item, vat) }}&nbsp;%</td>{% endif %}
+      <td class="czd-strong">{{ money(item.net_amount) }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+
+{% set total = doc.rounded_total or doc.grand_total %}
+{% set due = invoice_amount_due(doc) if invoice else total %}
+<div class="czd-end">
+  <div class="czd-pay">
+    {% if qr_payment %}<figure><div class="czd-qr"><img src="{{ qr_payment }}" alt="QR Platba"></div><figcaption class="czd-small">QR Platba</figcaption></figure>{% endif %}
+    {% if bank %}<div>
+      {% if bank.account %}<div class="czd-small">Číslo účtu</div><div class="czd-strong">{{ bank.account }}</div>{% endif %}
+      {% if doc.cz_variable_symbol %}<div class="czd-small">Variabilní symbol</div><div class="czd-strong">{{ doc.cz_variable_symbol | e }}</div>{% endif %}
+      <div class="czd-small">IBAN</div><div class="czd-strong">{{ bank.iban }}</div>
+    </div>{% endif %}
+  </div>
+  <div>
+    <div class="czd-row"><span class="czd-muted">{{ "Základ daně" if invoice else "Celkem bez DPH" }}</span><span>{{ money(doc.net_total) }}</span></div>
+    {% for tax in doc.taxes %}<div class="czd-row"><span class="czd-muted">{{ tax.description | striptags | e }}</span><span>{{ money(tax.tax_amount_after_discount_amount) }}</span></div>{% endfor %}
+    {% if doc.rounded_total and doc.rounding_adjustment %}<div class="czd-row"><span class="czd-muted">Zaokrouhlení</span><span>{{ money(doc.rounding_adjustment) }}</span></div>{% endif %}
+    {% if total - due > 0.004 %}
+    <div class="czd-row"><span class="czd-muted">Celkem s DPH</span><span>{{ money(total) }}</span></div>
+    <div class="czd-row"><span class="czd-muted">Uhrazeno a započteno</span><span>{{ money(due - total) }}</span></div>
+    {% endif %}
+    <div class="czd-total"><span>{{ "K úhradě" if invoice else "Celkem s DPH" }}</span><span>{{ money(due) }}</span></div>
+    {% if invoice and doc.currency != company.default_currency %}<div class="czd-small">V účetní měně ({{ company.default_currency }}): DPH {{ money(doc.base_total_taxes_and_charges, company.default_currency) }}, celkem {{ money(doc.base_grand_total, company.default_currency) }} (§ 29/1/l ZDPH).</div>{% endif %}
+  </div>
+</div>
+
+{% if not invoice and doc.terms %}<div class="czd-terms"><div class="czd-label">Podmínky</div><div>{{ doc.terms }}</div></div>{% endif %}
+</div>
+
+<div id="footer-html" class="visible-pdf">
+  <div class="czd"><div class="czd-foot">
+    <div>{{ (company.registration_details or doc.company) | striptags | e }}</div>
+    <span>{{ [company.email, company.phone_no, company.website] | select | join(" · ") | e }}<span class="czd-pages">{% if company.email or company.phone_no or company.website %} · {% endif %}<span class="page"></span>&nbsp;/&nbsp;<span class="topage"></span></span></span>
+  </div></div>
+</div>

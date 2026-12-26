@@ -12,6 +12,18 @@
  },
  {
   "doctype": "Custom Field",
+  "name": "Company-cz_print_color",
+  "dt": "Company",
+  "module": "Czech Accounting",
+  "fieldname": "cz_print_color",
+  "label": "Print Accent Color",
+  "fieldtype": "Color",
+  "insert_after": "company_logo",
+  "description": "Colour of the lines on the Czech invoice and quotation print formats. Empty: black.",
+  "translatable": 0
+ },
+ {
+  "doctype": "Custom Field",
   "name": "Customer-cz_ico",
   "dt": "Customer",
   "module": "Czech Accounting",

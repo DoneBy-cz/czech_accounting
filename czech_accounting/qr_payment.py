@@ -106,18 +106,33 @@ def invoice_qr(doc):
     """Jinja helper: QR Platba data URI for an unpaid Sales Invoice, or '' when none applies."""
     import frappe
 
-    if doc.is_return or (doc.outstanding_amount or 0) <= 0 or doc.currency not in QR_CURRENCIES:
+    amount = invoice_amount_due(doc)
+    if doc.is_return or amount <= 0 or doc.currency not in QR_CURRENCIES:
         return ""
     iban = company_iban(doc.company, doc.currency)
     if not iban:
         return ""
     try:
-        text = spayd(iban, doc.outstanding_amount, doc.currency, doc.get("cz_variable_symbol"),
+        text = spayd(iban, amount, doc.currency, doc.get("cz_variable_symbol"),
                      message=f"Faktura {doc.name}", due_date=doc.due_date)
     except ValueError:
         frappe.log_error(title="QR Platba", message=frappe.get_traceback())
         return ""
     return qr_svg_data_uri(text)
+
+
+def invoice_amount_due(doc):
+    """What is left to pay, in the invoice currency.
+
+    ERPNext keeps outstanding_amount in the currency of the receivable account, and on a new foreign-currency
+    draft it holds the company currency amount, so it is used only where both currencies are the same.
+    """
+    total = doc.rounded_total or doc.grand_total or 0
+    if doc.is_return or doc.party_account_currency != doc.currency:
+        return total
+    if doc.docstatus == 0:
+        return total - (doc.total_advance or 0)
+    return doc.outstanding_amount or 0
 
 
 def company_iban(company, currency):

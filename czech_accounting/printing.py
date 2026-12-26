@@ -3,6 +3,7 @@
 import base64
 import json
 import mimetypes
+import re
 from pathlib import Path
 
 from czech_accounting.qr_payment import company_iban, normalize_iban
@@ -20,18 +21,28 @@ def print_font_css():
 
 
 def company_logo(company):
-    """Company Logo as a data URI, for the same reason; '' when the company has none or its file is gone."""
+    """Company Logo as a data URI, for the same reason; '' when the company has none or its file is gone.
+
+    The file is read without the user's permissions, so only an image that is public or attached to this company is used.
+    """
     import frappe
 
     url = frappe.get_cached_value("Company", company, "company_logo")
-    name = url and frappe.db.get_value("File", {"file_url": url})
-    if not name:
+    mime = mimetypes.guess_type(url or "")[0] or ""
+    if not mime.startswith("image/"):
         return ""
-    try:
-        content = frappe.get_doc("File", name).get_content(encodings=[])
-    except OSError:
-        return ""
-    return data_uri(content, mimetypes.guess_type(url)[0] or "image/png")
+    for file in frappe.get_all("File", {"file_url": url}, ["name", "is_private", "attached_to_doctype", "attached_to_name"]):
+        if not file.is_private or (file.attached_to_doctype, file.attached_to_name) == ("Company", company):
+            try:
+                return data_uri(frappe.get_doc("File", file.name).get_content(encodings=[]), mime)
+            except OSError:
+                return ""
+    return ""
+
+
+def print_accent_color(value):
+    """The value goes into CSS, so nothing but a hex colour passes; black otherwise."""
+    return value if re.fullmatch(r"#[0-9a-fA-F]{3,8}", value or "") else "#1d1d1b"
 
 
 def data_uri(content, mime):

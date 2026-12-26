@@ -54,6 +54,33 @@ class TestCzechTaxInvoicePrint(IntegrationTestCase):
         invoice.party_account_currency = "CZK"
         self.assertEqual(invoice_amount_due(invoice), 100)
 
+    def test_texts_and_colour_cannot_inject_markup(self):
+        from czech_accounting.printing import print_accent_color
+
+        invoice = sales_invoice(self.company, self.customer, "2026-12-18", 10000, "Domestic", due_date="2026-12-31")
+        invoice.items[0].description = "&lt;script&gt;alert(1)&lt;/script&gt;"
+        invoice.taxes[0].description = "&lt;img src=x onerror=alert(2)&gt;"
+        from frappe.www.printview import get_rendered_template
+
+        html = get_rendered_template(invoice, print_format=frappe.get_doc("Print Format", "Czech Tax Invoice"), no_letterhead=1)
+        self.assertIn("alert(1)", html)
+        self.assertNotIn("<script>alert(1)", html)
+        self.assertNotIn("<img src=x", html)
+        self.assertEqual(print_accent_color("#e6294a"), "#e6294a")
+        self.assertEqual(print_accent_color("red; background: url(http://example.com)"), "#1d1d1b")
+
+    def test_private_file_of_another_document_is_not_a_logo(self):
+        from czech_accounting.printing import company_logo
+
+        file = frappe.get_doc({"doctype": "File", "file_name": "private-logo.svg", "is_private": 1,
+                               "content": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1 1'/>"}).insert()
+        frappe.db.set_value("Company", self.company, "company_logo", file.file_url)
+        self.addCleanup(frappe.clear_document_cache, "Company", self.company)
+        frappe.clear_document_cache("Company", self.company)
+        self.assertEqual(company_logo(self.company), "")
+        file.db_set({"attached_to_doctype": "Company", "attached_to_name": self.company})
+        self.assertTrue(company_logo(self.company).startswith("data:image/svg+xml;base64,"))
+
     def test_quotation(self):
         from frappe.www.printview import get_rendered_template
 

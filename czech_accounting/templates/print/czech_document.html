@@ -1,3 +1,4 @@
+{#- striptags also decodes entities, so its result still has to be escaped. -#}
 {#- Shared layout of the Czech Tax Invoice and Czech Quotation print formats. Logo: Company Logo, colour: Print Accent Color. -#}
 {%- set invoice = doc.doctype == "Sales Invoice" -%}
 {%- set company = frappe.db.get_value("Company", doc.company, ["cz_ico", "tax_id", "cz_print_color", "default_currency", "registration_details", "email", "phone_no", "website"], as_dict=True) -%}
@@ -25,7 +26,7 @@
 {{ print_font_css() }}
 .print-format { margin-top: 15mm; margin-bottom: 10mm; margin-left: 17mm; margin-right: 17mm; }
 @media print { .print-format { margin: 0; } }
-.czd { --accent: {{ (company.cz_print_color or "#1d1d1b") | e }}; font: 400 9pt/1.5 "CZ Montserrat", Arial, sans-serif; color: #1d1d1b; }
+.czd { --accent: {{ print_accent_color(company.cz_print_color) }}; font: 400 9pt/1.5 "CZ Montserrat", Arial, sans-serif; color: #1d1d1b; }
 .czd-head { display: flex; justify-content: space-between; align-items: flex-end; padding-bottom: 6mm; border-bottom: .6mm solid var(--accent); }
 .czd-head img { height: 12mm; max-width: 75mm; object-fit: contain; object-position: left bottom; display: block; } /* an SVG may have no size of its own */
 .czd-head > div:last-child { text-align: right; }
@@ -62,7 +63,7 @@
 <div class="czd">
 <div class="czd-head">
   <div>{% if logo %}<img src="{{ logo }}" alt="{{ doc.company | e }}">{% else %}<div class="czd-name">{{ doc.company | e }}</div>{% endif %}</div>
-  <div><div class="czd-label">{{ "Faktura · daňový doklad" if invoice else "Cenová nabídka" }}</div><div class="czd-number">{{ doc.name }}</div></div>
+  <div><div class="czd-label">{{ "Faktura · daňový doklad" if invoice else "Cenová nabídka" }}</div><div class="czd-number">{{ doc.name | e }}</div></div>
 </div>
 
 <div class="czd-parties">
@@ -92,8 +93,8 @@
     <tr>
       <td><div class="czd-strong">{{ item.item_name | e }}</div>
         {% if not invoice and item.item_code and item.item_code != item.item_name %}<div class="czd-small">Kód {{ item.item_code | e }}</div>{% endif %}
-        {% if description and description not in (item.item_name, item.item_code) %}<div class="czd-small">{{ description }}</div>{% endif %}</td>
-      <td>{{ item.get_formatted("qty") }}&nbsp;{{ _(item.uom) }}</td>
+        {% if description and description not in (item.item_name, item.item_code) %}<div class="czd-small">{{ description | e }}</div>{% endif %}</td>
+      <td>{{ item.get_formatted("qty") }}&nbsp;{{ _(item.uom) | e }}</td>
       <td>{{ money(item.net_rate) }}</td>
       {% if vat %}<td>{{ item_vat_rate(item, vat) }}&nbsp;%</td>{% endif %}
       <td class="czd-strong">{{ money(item.net_amount) }}</td>
@@ -109,13 +110,13 @@
     {% if qr_payment %}<figure><div class="czd-qr"><img src="{{ qr_payment }}" alt="QR Platba"></div><figcaption class="czd-small">QR Platba</figcaption></figure>{% endif %}
     {% if bank %}<div>
       {% if bank.account %}<div class="czd-small">Číslo účtu</div><div class="czd-strong">{{ bank.account }}</div>{% endif %}
-      {% if doc.cz_variable_symbol %}<div class="czd-small">Variabilní symbol</div><div class="czd-strong">{{ doc.cz_variable_symbol }}</div>{% endif %}
+      {% if doc.cz_variable_symbol %}<div class="czd-small">Variabilní symbol</div><div class="czd-strong">{{ doc.cz_variable_symbol | e }}</div>{% endif %}
       <div class="czd-small">IBAN</div><div class="czd-strong">{{ bank.iban }}</div>
     </div>{% endif %}
   </div>
   <div>
     <div class="czd-row"><span class="czd-muted">{{ "Základ daně" if invoice else "Celkem bez DPH" }}</span><span>{{ money(doc.net_total) }}</span></div>
-    {% for tax in doc.taxes %}<div class="czd-row"><span class="czd-muted">{{ tax.description | striptags }}</span><span>{{ money(tax.tax_amount_after_discount_amount) }}</span></div>{% endfor %}
+    {% for tax in doc.taxes %}<div class="czd-row"><span class="czd-muted">{{ tax.description | striptags | e }}</span><span>{{ money(tax.tax_amount_after_discount_amount) }}</span></div>{% endfor %}
     {% if doc.rounded_total and doc.rounding_adjustment %}<div class="czd-row"><span class="czd-muted">Zaokrouhlení</span><span>{{ money(doc.rounding_adjustment) }}</span></div>{% endif %}
     {% if total - due > 0.004 %}
     <div class="czd-row"><span class="czd-muted">Celkem s DPH</span><span>{{ money(total) }}</span></div>
@@ -131,7 +132,7 @@
 
 <div id="footer-html" class="visible-pdf">
   <div class="czd"><div class="czd-foot">
-    <div>{{ (company.registration_details or doc.company) | striptags }}</div>
+    <div>{{ (company.registration_details or doc.company) | striptags | e }}</div>
     <span>{{ [company.email, company.phone_no, company.website] | select | join(" · ") | e }}<span class="czd-pages">{% if company.email or company.phone_no or company.website %} · {% endif %}<span class="page"></span>&nbsp;/&nbsp;<span class="topage"></span></span></span>
   </div></div>
 </div>

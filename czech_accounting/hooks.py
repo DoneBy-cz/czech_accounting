@@ -76,6 +76,7 @@ jinja = {
         "czech_accounting.printing.company_logo",
         "czech_accounting.printing.invoice_bank_details",
         "czech_accounting.printing.item_vat_rate",
+        "czech_accounting.printing.print_accent_color",
         "czech_accounting.printing.print_font_css",
     ]
 }

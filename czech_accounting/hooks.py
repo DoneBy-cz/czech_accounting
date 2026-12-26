@@ -69,4 +69,13 @@ scheduler_events = {
 }
 
 # QR Platba (SPAYD) on the Czech Tax Invoice print format.
-jinja = {"methods": ["czech_accounting.qr_payment.invoice_qr"]}
+jinja = {
+    "methods": [
+        "czech_accounting.qr_payment.invoice_qr",
+        "czech_accounting.qr_payment.invoice_amount_due",
+        "czech_accounting.printing.company_logo",
+        "czech_accounting.printing.invoice_bank_details",
+        "czech_accounting.printing.item_vat_rate",
+        "czech_accounting.printing.print_font_css",
+    ]
+}

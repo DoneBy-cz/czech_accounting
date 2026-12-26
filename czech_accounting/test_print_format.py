@@ -28,7 +28,9 @@ class TestCzechTaxInvoicePrint(IntegrationTestCase):
         company = new_czech_company(frappe.generate_hash(length=6).upper())
         html = self.render(company)
         self.assertIn(company, html)
-        self.assertNotIn("QR Platba", html)
+        # Neither payment details nor labels of empty fields: this customer has no IČO.
+        for text in ("QR Platba", "IBAN", "IČO"):
+            self.assertNotIn(text, html)
 
     def test_with_company_iban_there_is_qr(self):
         if not frappe.db.exists("Bank", "Print Test Bank"):
@@ -37,8 +39,20 @@ class TestCzechTaxInvoicePrint(IntegrationTestCase):
                         "is_company_account": 1, "is_default": 1, "account": account(self.company, "221001"),
                         "iban": IBAN}).insert()
         html = self.render()
-        self.assertIn("QR Platba", html)
+        for text in ("QR Platba", "19-2000145399/0800", "CZ65 0800 0000 1920 0014 5399", "Variabilní symbol"):
+            self.assertIn(text, html)
         self.assertRegex(html, r'src="data:image/(svg\+xml|png)')
+
+    def test_amount_due_is_in_the_invoice_currency(self):
+        from czech_accounting.qr_payment import invoice_amount_due
+
+        # A new EUR draft: ERPNext has filled outstanding_amount in CZK.
+        invoice = frappe._dict(docstatus=0, grand_total=100, outstanding_amount=2500, currency="EUR", party_account_currency="EUR")
+        self.assertEqual(invoice_amount_due(invoice), 100)
+        invoice.update(docstatus=1, outstanding_amount=40)
+        self.assertEqual(invoice_amount_due(invoice), 40)
+        invoice.party_account_currency = "CZK"
+        self.assertEqual(invoice_amount_due(invoice), 100)
 
     def test_quotation(self):
         from frappe.www.printview import get_rendered_template
@@ -52,5 +66,5 @@ class TestCzechTaxInvoicePrint(IntegrationTestCase):
             "taxes": sales_tax_rows(21, account(self.company, "343.200")), "terms": "Platba převodem do 14 dnů."}).insert()
         html = get_rendered_template(quotation, print_format=frappe.get_doc("Print Format", "Czech Quotation"), no_letterhead=1)
         for text in ("Cenová nabídka", "Montáž", frappe.utils.formatdate("2026-12-31"), "DPH 21 % na výstupu",
-                     frappe.utils.fmt_money(12100, currency="CZK"), "Platba převodem do 14 dnů."):
+                     frappe.utils.fmt_money(12100, currency="CZK").replace(" ", "&nbsp;"), "Platba převodem do 14 dnů."):
             self.assertIn(text, html)

@@ -153,5 +153,17 @@
   "length": 40,
   "description": "Relation to the company, e.g. jednatel.",
   "translatable": 0
+ },
+ {
+  "doctype": "Custom Field",
+  "name": "Email Account-cz_brand_color",
+  "module": "Czech Accounting",
+  "dt": "Email Account",
+  "fieldname": "cz_brand_color",
+  "label": "Brand Color",
+  "fieldtype": "Color",
+  "insert_after": "brand_logo",
+  "description": "Barva záhlaví a tlačítek v e-mailech. Prázdné = černá. Logo stojí na této barvě, proto bílé.",
+  "translatable": 0
  }
 ]

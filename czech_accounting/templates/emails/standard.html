@@ -1,0 +1,67 @@
+{#- Shared layout of every e-mail (overrides the Frappe template of the same name).
+    Logo and colour: Brand Logo and Brand Color of the default outgoing Email Account. The logo stands on the colour, so it
+    should be white, PNG or JPG. It travels inside the message, because a mail client cannot load it from an instance that is
+    not public and Gmail shows no SVG. Without it the app name is printed. -#}
+{%- set account = frappe.db.get_value("Email Account", {"default_outgoing": 1}, ["brand_logo", "cz_brand_color"], as_dict=True) or {} -%}
+{%- set logo = account.brand_logo or "" -%}
+{%- set color = print_accent_color(account.cz_brand_color) -%}
+{%- set name = brand_name or frappe.db.get_single_value("Website Settings", "app_name") or frappe.db.get_single_value("System Settings", "app_name") or "" -%}
+<!DOCTYPE html>
+<html lang="{{ frappe.lang }}">
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>{{ (subject or "") | e }}</title>
+<style>
+.czm { width: 100%; background-color: #f4f4f5; font-family: Montserrat, "Helvetica Neue", Helvetica, Arial, sans-serif; font-size: 15px; line-height: 1.6; color: #1d1d1b; }
+.czm-page { padding: 32px 12px; }
+.czm-card { width: 100%; max-width: 600px; background-color: #ffffff; border-radius: 18px; border-collapse: separate; overflow: hidden; }
+.czm-head { padding: 30px 36px; border-radius: 18px 18px 0 0; color: #ffffff; font-size: 22px; font-weight: 700; line-height: 34px; text-align: left; }
+.czm-head img { display: block; height: 34px; width: auto; border: 0; }
+.czm-body { padding: 34px 36px 20px; text-align: left; }
+.czm-body h1, .czm-body h2, .czm-body h3, .czm-body h4 { margin: 0 0 16px; font-size: 26px; font-weight: 700; line-height: 1.2; letter-spacing: -0.03em; color: #1d1d1b; }
+.czm-body a { color: #1d1d1b; }
+.czm-body .indicator { display: none !important; }
+.czm-body .more-info { font-size: 15px !important; }
+.czm-body .email-btn, .czm-body .btn, .czm-body .more-info a { display: inline-block; margin: 8px 0; padding: 15px 24px; border: 0; border-radius: 12px; background-color: {{ color }} !important; color: #ffffff !important; font-size: 16px; font-weight: 600 !important; line-height: 1.3; text-decoration: none !important; }
+.czm-body .email-copy { margin: 20px 0; font-size: 13px; color: #71717a; word-break: break-all; }
+.czm-body .email-copy a { color: #71717a !important; font-weight: 400 !important; }
+.czm-body .email-body { font-size: 15px !important; }
+.czm-body .email-code { font-size: 30px; font-weight: 700; letter-spacing: 6px; }
+.czm-body .email-facts { width: 100%; margin: 24px 0; border-collapse: collapse; border-top: 1px solid #e4e4e7; }
+.czm-body .email-facts td { padding: 11px 0; border-bottom: 1px solid #e4e4e7; font-weight: 600; text-align: right; vertical-align: top; }
+.czm-body .email-facts td:first-child { padding-right: 16px; font-weight: 400; color: #71717a; text-align: left; }
+.czm-foot { max-width: 600px; padding: 16px 36px 0; font-size: 12px; line-height: 1.6; color: #71717a; text-align: left; }
+@media only screen and (max-width: 600px) {
+  .czm-page { padding: 0 !important; }
+  .czm-card, .czm-head { border-radius: 0 !important; }
+  .czm-head { padding: 22px 20px !important; }
+  .czm-body { padding: 24px 20px 16px !important; }
+  .czm-foot { padding: 16px 20px 24px !important; }
+}
+</style>
+</head>
+<body style="margin: 0; padding: 0;">
+<table class="czm" role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" bgcolor="#f4f4f5">
+<tr><td class="czm-page" align="center" valign="top">
+  <!--[if mso]><table role="presentation" width="600" border="0" cellpadding="0" cellspacing="0"><tr><td><![endif]-->
+  <table class="czm-card" role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" bgcolor="#ffffff">
+    {% if logo or name %}
+    <tr><td class="czm-head" bgcolor="{{ color }}" style="background-color: {{ color }};">
+      {%- if logo.startswith("/files/") or logo.startswith("/private/files/") %}<img embed="{{ logo | e }}" height="34" alt="{{ name | e }}">
+      {%- elif logo %}<img src="{{ logo | e }}" height="34" alt="{{ name | e }}">
+      {%- else %}{{ name | e }}{% endif -%}
+    </td></tr>
+    {% endif %}
+    <tr><td class="czm-body">{{ header or "" }}{{ content }}</td></tr>
+  </table>
+  <!--[if mso]></td></tr></table><![endif]-->
+  <div class="czm-foot">
+    <div data-email-footer="true">{{ footer or "" }}</div>
+    <div class="print-html">{{ print_html or "" }}</div>
+  </div>
+</td></tr>
+</table>
+</body>
+</html>

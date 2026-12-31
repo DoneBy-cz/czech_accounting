@@ -72,4 +72,33 @@ def item_vat_rate(item, tax):
     """The item's own rate for the tax row (item tax template), otherwise the rate of the row, as '21 %' or '12,5 %';
     '–' for an item the tax does not apply to."""
     rate = json.loads(item.item_tax_rate or "{}").get(tax.account_head, tax.rate)
-    return "–" if rate == "N/A" else f"{float(rate):g}\xa0%".replace(".", ",")
+    return "–" if rate == "N/A" else rate_text(rate)
+
+
+def rate_text(rate):
+    return f"{float(rate):g}\xa0%".replace(".", ",")
+
+
+def vat_breakdown(doc):
+    """Base and VAT per rate in company currency (§ 29 (1) j-l of the VAT Act), unless all items have the rate of the tax row."""
+    base, vat, taxed = {}, {}, set()
+    for row in doc.item_wise_tax_details:
+        if row.rate:
+            base[row.rate] = base.get(row.rate, 0) + row.taxable_amount
+            vat[row.rate] = vat.get(row.rate, 0) + row.amount
+            taxed.add(row.item_row)
+    lines = [{"label": rate_text(rate), "base": base[rate], "vat": vat[rate]} for rate in sorted(base, reverse=True)]
+    untaxed = [item.base_net_amount for item in doc.items if item.name not in taxed]
+    if lines and untaxed:
+        lines.append({"label": "Nepodléhá DPH", "base": sum(untaxed), "vat": None})
+    return [] if len(lines) == 1 and set(base) <= {tax.rate for tax in doc.taxes} else lines
+
+
+def correction_reason(doc):
+    """Remarks of a credit note (§ 45 (1) g of the VAT Act), without the order number ERPNext puts into empty Remarks."""
+    from frappe import _
+
+    order = "Against Customer Order {0}"
+    if doc.po_no and (doc.remarks or "").startswith(tuple(_(order, lang).format(doc.po_no) for lang in ("en", "cs"))):
+        return ""
+    return doc.remarks or ""

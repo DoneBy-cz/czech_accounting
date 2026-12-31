@@ -10,6 +10,7 @@
 {%- set logo = company_logo(doc.company) -%}
 {%- set bank = invoice_bank_details(doc) if invoice else None -%}
 {%- set qr_payment = invoice_qr(doc) if invoice else "" -%}
+{%- set correction = invoice and doc.is_return -%}
 {%- set vat = doc.taxes[0] if doc.taxes and doc.taxes | length == 1 else None -%}
 {%- macro money(value, currency=doc.currency) -%}{{ frappe.utils.fmt_money(value, currency=currency) | replace(" ", "&nbsp;" | safe) }}{%- endmacro -%}
 {%- macro party(label, name, address, ico, dic) -%}
@@ -45,6 +46,7 @@
 .print-format .czd-items th:first-child, .print-format .czd-items td:first-child { text-align: left; padding-left: 0; }
 .print-format .czd-items td:first-child { white-space: normal; }
 .czd-items tr, .czd-end { break-inside: avoid; }
+.print-format .czd-vat { width: 110mm; margin: 8mm 0 0 auto; }
 .czd-end { display: grid; grid-template-columns: 1fr 72mm; gap: 8mm; margin-top: 8mm; font-variant-numeric: tabular-nums; }
 .czd-pay { display: flex; gap: 5mm; }
 .czd-qr { width: 30.6mm; height: 30.6mm; overflow: hidden; } /* cuts the white margin of the code, the page around it is white too */
@@ -63,7 +65,7 @@
 <div class="czd">
 <div class="czd-head">
   <div>{% if logo %}<img src="{{ logo }}" alt="{{ doc.company | e }}">{% else %}<div class="czd-name">{{ doc.company | e }}</div>{% endif %}</div>
-  <div><div class="czd-label">{{ "Faktura · daňový doklad" if invoice else "Cenová nabídka" }}</div><div class="czd-number">{{ doc.name | e }}</div></div>
+  <div><div class="czd-label">{{ "Dobropis · opravný daňový doklad" if correction else "Faktura · daňový doklad" if invoice else "Cenová nabídka" }}</div><div class="czd-number">{{ doc.name | e }}</div></div>
 </div>
 
 <div class="czd-parties">
@@ -85,6 +87,11 @@
 
 {% if invoice and doc.cz_is_reverse_charge %}<div class="czd-note">Daň odvede zákazník: přenesená daňová povinnost (§ 92 ZDPH).</div>{% endif %}
 
+{% set reason = correction_reason(doc) if correction else "" %}
+{% if correction and (doc.return_against or reason) %}
+<div class="czd-note">{% if doc.return_against %}<div>Oprava dokladu č. {{ doc.return_against | e }}</div>{% endif %}{% if reason %}<div>Důvod opravy: {{ reason | e }}</div>{% endif %}</div>
+{% endif %}
+
 <table class="czd-items">
   <thead><tr><th>Popis</th><th>Množství</th><th>Cena za jednotku</th>{% if vat %}<th>DPH</th>{% endif %}<th>Celkem bez DPH</th></tr></thead>
   <tbody>
@@ -104,7 +111,14 @@
 </table>
 
 {% set total = doc.rounded_total or doc.grand_total %}
-{% set due = invoice_amount_due(doc) if invoice else total %}
+{% set due = invoice_amount_due(doc) if invoice and not correction else total %}
+{% set breakdown = vat_breakdown(doc) if invoice else [] %}
+{% if breakdown %}
+<table class="czd-items czd-vat">
+  <thead><tr><th>Sazba DPH</th><th>Základ daně</th><th>DPH</th></tr></thead>
+  <tbody>{% for line in breakdown %}<tr><td>{{ line.label }}</td><td>{{ money(line.base, company.default_currency) }}</td><td>{{ "–" if line.vat is none else money(line.vat, company.default_currency) }}</td></tr>{% endfor %}</tbody>
+</table>
+{% endif %}
 <div class="czd-end">
   <div class="czd-pay">
     {% if qr_payment %}<figure><div class="czd-qr"><img src="{{ qr_payment }}" alt="QR Platba"></div><figcaption class="czd-small">QR Platba</figcaption></figure>{% endif %}
@@ -115,14 +129,14 @@
     </div>{% endif %}
   </div>
   <div>
-    <div class="czd-row"><span class="czd-muted">{{ "Základ daně" if invoice else "Celkem bez DPH" }}</span><span>{{ money(doc.net_total) }}</span></div>
-    {% for tax in doc.taxes %}<div class="czd-row"><span class="czd-muted">{{ tax.description | striptags | e }}</span><span>{{ money(tax.tax_amount_after_discount_amount) }}</span></div>{% endfor %}
+    <div class="czd-row"><span class="czd-muted">{{ "Základ daně" if invoice and not breakdown else "Celkem bez DPH" }}</span><span>{{ money(doc.net_total) }}</span></div>
+    {% for tax in doc.taxes %}<div class="czd-row"><span class="czd-muted">{{ "DPH" if breakdown else tax.description | striptags | e }}</span><span>{{ money(tax.tax_amount_after_discount_amount) }}</span></div>{% endfor %}
     {% if doc.rounded_total and doc.rounding_adjustment %}<div class="czd-row"><span class="czd-muted">Zaokrouhlení</span><span>{{ money(doc.rounding_adjustment) }}</span></div>{% endif %}
     {% if total - due > 0.004 %}
     <div class="czd-row"><span class="czd-muted">Celkem s DPH</span><span>{{ money(total) }}</span></div>
     <div class="czd-row"><span class="czd-muted">Uhrazeno a započteno</span><span>{{ money(due - total) }}</span></div>
     {% endif %}
-    <div class="czd-total"><span>{{ "K úhradě" if invoice else "Celkem s DPH" }}</span><span>{{ money(due) }}</span></div>
+    <div class="czd-total"><span>{{ "K úhradě" if invoice and not correction else "Celkem s DPH" }}</span><span>{{ money(due) }}</span></div>
     {% if invoice and doc.currency != company.default_currency %}<div class="czd-small">V účetní měně ({{ company.default_currency }}): DPH {{ money(doc.base_total_taxes_and_charges, company.default_currency) }}, celkem {{ money(doc.base_grand_total, company.default_currency) }} (§ 29/1/l ZDPH).</div>{% endif %}
   </div>
 </div>

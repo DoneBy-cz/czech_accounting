@@ -1,6 +1,8 @@
 # Copyright (c) 2026, DoneBy s.r.o. and contributors
 # For license information, see license.txt
 """The Czech tax invoice (with and without QR Platba) and quotation print formats render in Frappe's safe Jinja."""
+import re
+
 import frappe
 from frappe.tests import IntegrationTestCase
 
@@ -42,6 +44,58 @@ class TestCzechTaxInvoicePrint(IntegrationTestCase):
         for text in ("QR Platba", "19-2000145399/0800", "CZ65 0800 0000 1920 0014 5399", "Variabilní symbol"):
             self.assertIn(text, html)
         self.assertRegex(html, r'src="data:image/(svg\+xml|png)')
+
+    def print_html(self, invoice):
+        from frappe.www.printview import get_rendered_template
+
+        html = get_rendered_template(frappe.get_doc("Sales Invoice", invoice.name),
+                                     print_format=frappe.get_doc("Print Format", "Czech Tax Invoice"), no_letterhead=1)
+        return " ".join(re.sub(r"<[^>]+>", " ", re.sub(r"(?s)<style>.*?</style>", "", html)).replace("&nbsp;", " ").split())
+
+    def several_rates(self, sign=1, only=("Kurz", "Kniha", "Poukaz"), **extra):
+        vat = account(self.company, "343.200")
+        items = []
+        for name, price, tax in (("Kurz", 1210, {"tax_rate": 21}), ("Kniha", 1120, {"tax_rate": 12}), ("Poukaz", 500, {"not_applicable": 1})):
+            if name not in only:
+                continue
+            title = f"{name} {self.company}"
+            template = frappe.db.get_value("Item Tax Template", {"title": title}) or frappe.get_doc({
+                "doctype": "Item Tax Template", "title": title, "company": self.company, "taxes": [{"tax_type": vat, **tax}]}).insert().name
+            items.append({"item_name": name, "description": name, "qty": sign, "rate": price, "uom": "Nos", "item_tax_template": template,
+                          "income_account": account(self.company, "602")})
+        taxes = [{"charge_type": "On Net Total", "account_head": vat, "rate": 21, "description": "DPH 21 % na výstupu", "included_in_print_rate": 1}]
+        return sales_invoice(self.company, self.customer, "2026-12-18", 0, "Domestic", items=items, taxes=taxes, disable_rounded_total=1, **extra)
+
+    def test_vat_per_rate(self):
+        def money(value):
+            return frappe.utils.fmt_money(value, currency="CZK")
+
+        invoice = self.several_rates()
+        credit = self.several_rates(-1, is_return=1, return_against=invoice.name)
+        for document, sign in ((invoice, 1), (credit, -1)):
+            text = self.print_html(document)
+            for line in (f"21 % {money(sign * 1000)} {money(sign * 210)}", f"12 % {money(sign * 1000)} {money(sign * 120)}",
+                         f"Nepodléhá DPH {money(sign * 500)} –", f"Celkem bez DPH {money(sign * 2500)} DPH {money(sign * 330)}"):
+                self.assertIn(line, text.replace("\xa0", " "))
+        # A partial credit note of the 12 % item: the tax row still says 21 %.
+        partial = self.print_html(self.several_rates(-1, ("Kniha",), is_return=1, return_against=invoice.name)).replace("\xa0", " ")
+        self.assertIn(f"12 % {money(-1000)} {money(-120)}", partial)
+        self.assertNotIn("21 %", partial)
+        self.assertNotIn("Sazba DPH", self.print_html(sales_invoice(self.company, self.customer, "2026-12-18", 100, "Domestic")))
+
+    def test_credit_note_says_what_it_corrects_and_why(self):
+        invoice = sales_invoice(self.company, self.customer, "2026-12-18", 100, "Domestic")
+        self.assertNotIn("Oprava dokladu", self.print_html(invoice))
+        item = {"item_name": "Služba", "description": "Služba", "qty": -1, "rate": 100, "uom": "Nos", "income_account": account(self.company, "602")}
+        credit = {"is_return": 1, "return_against": invoice.name, "items": [item]}
+        text = self.print_html(sales_invoice(self.company, self.customer, "2026-12-19", 0, "Domestic", remarks="Vrácení <b>zboží</b>", **credit))
+        for expected in ("Dobropis · opravný daňový doklad", f"Oprava dokladu č. {invoice.name}", "Důvod opravy: Vrácení", "Celkem s DPH"):
+            self.assertIn(expected, text)
+        self.assertNotIn("K úhradě", text)
+        # ERPNext fills empty Remarks with the order number, which is no reason.
+        ordered = sales_invoice(self.company, self.customer, "2026-12-19", 0, "Domestic", po_no="OBJ-1", **credit)
+        self.assertIn("OBJ-1", ordered.remarks)
+        self.assertNotIn("Důvod opravy", self.print_html(ordered))
 
     def test_amount_due_is_in_the_invoice_currency(self):
         from czech_accounting.qr_payment import invoice_amount_due

@@ -527,12 +527,36 @@ class TestDatesOfCopiedInvoices(CzechVATTestCase):
         note.insert()
         self.assertEqual(self.dates(note), ("2026-11-23", "2026-11-23", "2026-11"))
 
-    def test_duplicated_purchase_invoice_posted_today(self):
-        copy = frappe.copy_doc(self.purchase_original("C3", "Out of scope"), ignore_no_copy=False)
-        copy.bill_no, copy.due_date, copy.set_posting_time = self.no("C3-2"), None, 0
-        copy.insert()
-        self.assertEqual(self.dates(copy)[0], frappe.utils.nowdate())
-        self.assertEqual(str(copy.posting_date), frappe.utils.nowdate())
+    def test_self_assessed_purchase_credit_note_needs_a_date_of_its_own(self):
+        # Nothing else asks for a date here: with the copied posting date the note would fall into October unnoticed.
+        from erpnext.accounts.doctype.purchase_invoice.purchase_invoice import make_debit_note
+
+        for no, supply_type, values in (("C3", "Reverse charge (§ 92)", {"cz_reverse_charge_code": "4"}),
+                                        ("C4", "EU service (§ 9/1)", {})):
+            with self.subTest(supply_type):
+                note = make_debit_note(self.purchase_original(no, supply_type, **values).name)
+                note.bill_no = self.no(f"{no}-DN")
+                self.assertRejected(frappe.copy_doc(note).insert, "date of the supplier's credit note")
+                by_receipt = frappe.copy_doc(note)
+                by_receipt.cz_date_received = "2026-11-23"
+                by_receipt.insert()
+                self.assertEqual(self.dates(by_receipt), ("2026-11-23", "2026-11-23", "2026-11"))
+                note.bill_date = "2026-11-20"
+                note.insert()
+                self.assertEqual(self.dates(note), ("2026-11-20", "", "2026-11"))
+
+    def test_purchase_credit_note_without_supply_type(self):
+        from erpnext.accounts.doctype.purchase_invoice.purchase_invoice import make_debit_note
+
+        note = make_debit_note(self.purchase_original("C6", "EU service (§ 9/1)").name)
+        note.bill_no, note.cz_vat_supply_type, note.taxes = self.no("C6-DN"), None, []
+        self.assertRejected(note.insert, "date of the supplier's credit note")
+
+    def test_ordinary_purchase_invoice_without_document_date(self):
+        # The date of receipt moves the deduction (§ 73), not the tax point.
+        doc = purchase_invoice(self.company, self.cz, self.no("C5"), None, 1000, "EU service (§ 9/1)",
+                               posting_date="2026-11-20", received="2026-12-10")
+        self.assertEqual(self.dates(doc), ("2026-11-20", "2026-12-10", "2026-11"))
 
 
 class TestVATReturnPeriod(CzechVATTestCase):

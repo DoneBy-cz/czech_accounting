@@ -14,6 +14,7 @@
 {%- set taxed = is_tax_document(doc) if invoice else True -%}
 {%- set vat = doc.taxes[0] if taxed and doc.taxes and doc.taxes | length == 1 else None -%}
 {%- macro money(value, currency=doc.currency) -%}{{ frappe.utils.fmt_money(value, currency=currency) | replace(" ", "&nbsp;" | safe) }}{%- endmacro -%}
+{%- set accent = print_accent_color(company.cz_print_color) -%}
 {%- macro party(label, name, address, ico, dic) -%}
 <div>
   <div class="czd-label">{{ label }}</div>
@@ -28,38 +29,51 @@
 {{ print_font_css() }}
 .print-format { margin-top: 15mm; margin-bottom: 10mm; margin-left: 17mm; margin-right: 17mm; }
 @media print { .print-format { margin: 0; } }
-.czd { --accent: {{ print_accent_color(company.cz_print_color) }}; font: 400 9pt/1.5 "CZ Montserrat", Arial, sans-serif; color: #1d1d1b; }
-.czd-head { display: flex; justify-content: space-between; align-items: flex-end; padding-bottom: 6mm; border-bottom: .6mm solid var(--accent); }
+/* Tables, no flex, grid or CSS variables: wkhtmltopdf, the default PDF generator, does not know them. */
+.czd { font: 400 9pt/1.5 "CZ Montserrat", Arial, sans-serif; color: #1d1d1b; }
+.czd-head, .czd-parties, .czd-facts, .czd-end, .czd-row, .czd-total, .czd-foot { display: table; width: 100%; }
+.czd-head > *, .czd-parties > *, .czd-facts > *, .czd-end > *, .czd-pay > *, .czd-row > *, .czd-total > *, .czd-foot > * { display: table-cell; vertical-align: top; }
+.czd-head > :last-child, .czd-row > :last-child, .czd-total > :last-child, .czd-foot > :last-child { text-align: right; white-space: nowrap; }
+.czd-head { border-bottom: .6mm solid {{ accent }}; }
+.czd-head > * { vertical-align: bottom; padding-bottom: 6mm; }
+.czd-head .czd-label { padding-right: .15em; } /* wkhtmltopdf cuts the last letter by its letter-spacing */
 .czd-head img { height: 12mm; max-width: 75mm; object-fit: contain; object-position: left bottom; display: block; } /* an SVG may have no size of its own */
-.czd-head > div:last-child { text-align: right; }
 .czd-number { font-size: 19pt; line-height: 1.15; font-weight: 700; letter-spacing: -.01em; margin-top: 1mm; }
 .czd-label { font-size: 7pt; font-weight: 500; letter-spacing: .14em; text-transform: uppercase; color: #71717a; }
 .czd-name { font-size: 11.5pt; font-weight: 700; margin: 1.5mm 0 .5mm; }
 .czd-muted { color: #71717a; }
 .czd-small { font-size: 7.5pt; color: #71717a; }
 .czd-strong { font-weight: 600; }
-.czd-parties { display: grid; grid-template-columns: 1fr 1fr; gap: 14mm; margin-top: 8mm; }
-.czd-facts { display: flex; justify-content: space-between; margin: 8mm 0 7mm; padding: 4mm 0; border: solid #e4e4e7; border-width: .25mm 0; }
-.czd-note { border-left: .8mm solid var(--accent); padding: 1mm 0 1mm 4mm; margin-bottom: 7mm; font-weight: 600; }
+.czd-parties, .czd-facts { table-layout: fixed; }
+.czd-parties { margin-top: 8mm; }
+.czd-parties > * { padding-right: 7mm; }
+.czd-facts { margin: 8mm 0 7mm; border: solid #e4e4e7; border-width: .25mm 0; }
+.czd-facts > * { padding: 4mm 3mm 4mm 0; }
+.czd-note { border-left: .8mm solid {{ accent }}; padding: 1mm 0 1mm 4mm; margin-bottom: 7mm; font-weight: 600; }
 .print-format .czd-items { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .print-format .czd-items th { font-size: 7.5pt; font-weight: 500; color: #71717a; text-align: right; padding: 0 0 2.5mm 5mm; border: 0 !important; background: none; white-space: nowrap; }
-.print-format .czd-items td { text-align: right; padding: 3mm 0 3mm 5mm; border: solid #e4e4e7; border-width: .25mm 0; white-space: nowrap; }
+.print-format .czd-items td { text-align: right; padding: 3mm 0 3mm 5mm; border: .25mm solid #e4e4e7; border-left: 0; border-right: 0; white-space: nowrap; }
 .print-format .czd-items th:first-child, .print-format .czd-items td:first-child { text-align: left; padding-left: 0; }
 .print-format .czd-items td:first-child { white-space: normal; }
-.czd-items tr, .czd-end { break-inside: avoid; }
+.czd-items tr, .czd-end { page-break-inside: avoid; }
 .print-format .czd-vat { width: 110mm; margin: 8mm 0 0 auto; }
-.czd-end { display: grid; grid-template-columns: 1fr 72mm; gap: 8mm; margin-top: 8mm; font-variant-numeric: tabular-nums; }
-.czd-pay { display: flex; gap: 5mm; }
+.czd-end { margin-top: 8mm; font-variant-numeric: tabular-nums; }
+.czd-end > .czd-pay { width: 100%; }
+.czd-sum { min-width: 72mm; }
+.czd-pay > * { padding-right: 5mm; }
 .czd-qr { width: 30.6mm; height: 30.6mm; overflow: hidden; } /* cuts the white margin of the code, the page around it is white too */
-.czd-qr img { width: 35mm; height: 35mm; margin: -2.2mm; display: block; max-width: none; }
-.czd-pay figure { margin: 0; text-align: center; }
-.czd-pay .czd-strong { margin-bottom: 1.5mm; line-height: 1.35; }
-.czd-row { display: flex; justify-content: space-between; gap: 5mm; padding: 1mm 0; }
-.czd-total { display: flex; flex-wrap: wrap; column-gap: 3mm; justify-content: space-between; white-space: nowrap; align-items: baseline; border-top: .6mm solid var(--accent); margin-top: 3mm; padding-top: 3.5mm; font-weight: 700; }
-.czd-total span:last-child { margin-left: auto; font-size: 16pt; letter-spacing: -.01em; }
+.czd .czd-qr img { width: 35mm; height: 35mm; margin: -2.2mm; display: block; max-width: none !important; } /* the print style of Frappe limits images with !important */
+.czd-pay figure { width: 1%; text-align: center; }
+.czd-pay .czd-strong { white-space: nowrap; margin-bottom: 1.5mm; line-height: 1.35; }
+.czd-row > * { padding: 1mm 0; }
+.czd-total { border-top: .6mm solid {{ accent }}; margin-top: 3mm; font-weight: 700; }
+.czd-total > * { padding-top: 3.5mm; vertical-align: baseline; white-space: nowrap; }
+.czd-total > :first-child:before { content: "\200b"; font-size: 16pt; } /* Chrome ignores the baseline in a paged table, a first line as high as the amount keeps it there */
+.czd-total > :last-child { font-size: 16pt; letter-spacing: -.01em; padding-left: 3mm; }
 .czd-terms { margin-top: 8mm; }
-.czd-foot { display: flex; justify-content: space-between; gap: 10mm; padding: 3mm 0 0; border-top: .25mm solid #e4e4e7; font-size: 7.5pt; color: #71717a; }
-.czd-foot span { white-space: nowrap; }
+.czd-foot { border-top: .25mm solid #e4e4e7; font-size: 7.5pt; color: #71717a; }
+.czd-foot > * { padding: 3mm 0 0; }
+.czd-foot > :last-child { padding-left: 10mm; }
 @media screen { .czd-pages { display: none; } } /* only a PDF has page numbers */
 </style>
 
@@ -74,7 +88,7 @@
   {{ party("Odběratel", doc.customer_name or doc.party_name, doc.address_display, buyer_ico, buyer_dic) }}
 </div>
 
-<div class="czd-facts"{% if not invoice %} style="justify-content: flex-start; gap: 20mm"{% endif %}>
+<div class="czd-facts">
 {% if invoice %}
   {{ fact("Datum vystavení", frappe.utils.formatdate(doc.posting_date)) }}
   {% if taxed and doc.cz_duzp %}{{ fact("Datum zdanitelného plnění", frappe.utils.formatdate(doc.cz_duzp)) }}{% endif %}
@@ -130,24 +144,25 @@
       <div class="czd-small">IBAN</div><div class="czd-strong">{{ bank.iban }}</div>
     </div>{% endif %}
   </div>
-  <div>
+  <div><div class="czd-sum">
     {% if taxed %}<div class="czd-row"><span class="czd-muted">{{ "Základ daně" if invoice and not breakdown else "Celkem bez DPH" }}</span><span>{{ money(doc.net_total) }}</span></div>
     {% for tax in doc.taxes %}<div class="czd-row"><span class="czd-muted">{{ "DPH" if breakdown else tax.description | striptags | e }}</span><span>{{ money(tax.tax_amount_after_discount_amount) }}</span></div>{% endfor %}{% endif %}
-    {% if doc.rounded_total and doc.rounding_adjustment %}<div class="czd-row"><span class="czd-muted">Zaokrouhlení</span><span>{{ money(doc.rounding_adjustment) }}</span></div>{% endif %}
+    {% set rounding = total_rounding(doc) %}
+    {% if rounding %}<div class="czd-row"><span class="czd-muted">Zaokrouhlení</span><span>{{ money(rounding) }}</span></div>{% endif %}
     {% if total - due > 0.004 %}
     <div class="czd-row"><span class="czd-muted">{{ total_label }}</span><span>{{ money(total) }}</span></div>
     <div class="czd-row"><span class="czd-muted">Uhrazeno a započteno</span><span>{{ money(due - total) }}</span></div>
     {% endif %}
     <div class="czd-total"><span>{{ "K úhradě" if invoice and not correction else total_label }}</span><span>{{ money(due) }}</span></div>
     {% if invoice and taxed and doc.currency != company.default_currency %}<div class="czd-small">V účetní měně ({{ company.default_currency }}): DPH {{ money(doc.base_total_taxes_and_charges, company.default_currency) }}, celkem {{ money(doc.base_grand_total, company.default_currency) }} (§ 29/1/l ZDPH).</div>{% endif %}
-  </div>
+  </div></div>
 </div>
 
 {% if not invoice and doc.terms %}<div class="czd-terms"><div class="czd-label">Podmínky</div><div>{{ doc.terms }}</div></div>{% endif %}
 </div>
 
 <div id="footer-html" class="visible-pdf">
-  <div class="czd"><div class="czd-foot">
+  <div class="czd letter-head-footer"><div class="czd-foot">{# without letter-head-footer wkhtmltopdf pads the footer out of the page #}
     <div>{{ (company.registration_details or doc.company) | striptags | e }}</div>
     <span>{{ [company.email, company.phone_no, company.website] | select | join(" · ") | e }}<span class="czd-pages">{% if company.email or company.phone_no or company.website %} · {% endif %}<span class="page"></span>&nbsp;/&nbsp;<span class="topage"></span></span></span>
   </div></div>

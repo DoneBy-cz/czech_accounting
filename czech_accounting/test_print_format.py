@@ -47,14 +47,14 @@ class TestCzechTaxInvoicePrint(IntegrationTestCase):
             self.assertIn(text, html)
         self.assertRegex(html, r'src="data:image/(svg\+xml|png)')
 
-    def print_html(self, invoice):
+    def print_html(self, invoice, reload=True):
         from frappe.www.printview import get_rendered_template
 
-        html = get_rendered_template(frappe.get_doc("Sales Invoice", invoice.name),
+        html = get_rendered_template(frappe.get_doc("Sales Invoice", invoice.name) if reload else invoice,
                                      print_format=frappe.get_doc("Print Format", "Czech Tax Invoice"), no_letterhead=1)
         return " ".join(re.sub(r"<[^>]+>", " ", re.sub(r"(?s)<style>.*?</style>", "", html)).replace("&nbsp;", " ").split())
 
-    def several_rates(self, sign=1, only=("Kurz", "Kniha", "Poukaz"), **extra):
+    def several_rates(self, sign=1, only=("Kurz", "Kniha", "Poukaz"), prices=None, **extra):
         vat = account(self.company, "343.200")
         items = []
         for name, price, tax in (("Kurz", 1210, {"tax_rate": 21}), ("Kniha", 1120, {"tax_rate": 12}), ("Poukaz", 500, {"not_applicable": 1})):
@@ -63,10 +63,10 @@ class TestCzechTaxInvoicePrint(IntegrationTestCase):
             title = f"{name} {self.company}"
             template = frappe.db.get_value("Item Tax Template", {"title": title}) or frappe.get_doc({
                 "doctype": "Item Tax Template", "title": title, "company": self.company, "taxes": [{"tax_type": vat, **tax}]}).insert().name
-            items.append({"item_name": name, "description": name, "qty": sign, "rate": price, "uom": "Nos", "item_tax_template": template,
+            items.append({"item_name": name, "description": name, "qty": sign, "rate": (prices or {}).get(name, price), "uom": "Nos", "item_tax_template": template,
                           "income_account": account(self.company, "602")})
         taxes = [{"charge_type": "On Net Total", "account_head": vat, "rate": 21, "description": "DPH 21 % na výstupu", "included_in_print_rate": 1}]
-        return sales_invoice(self.company, self.customer, "2026-12-18", 0, "Domestic", items=items, taxes=taxes, disable_rounded_total=1, **extra)
+        return sales_invoice(self.company, self.customer, "2026-12-18", 0, "Domestic", items=items, taxes=taxes, **{"disable_rounded_total": 1, **extra})
 
     def test_vat_per_rate(self):
         def money(value):
@@ -84,6 +84,37 @@ class TestCzechTaxInvoicePrint(IntegrationTestCase):
         self.assertIn(f"12 % {money(-1000)} {money(-120)}", partial)
         self.assertNotIn("21 %", partial)
         self.assertNotIn("Sazba DPH", self.print_html(sales_invoice(self.company, self.customer, "2026-12-18", 100, "Domestic")))
+
+    def test_rounding_makes_the_total_add_up(self):
+        def czk(value):
+            return frappe.utils.fmt_money(value, currency="CZK")
+
+        prices = {"Kurz": 1490, "Kniha": 449, "Poukaz": 500}
+        invoice = self.several_rates(prices=prices)
+        self.assertEqual((invoice.net_total, invoice.total_taxes_and_charges, invoice.grand_total), (2132.29, 306.7, 2439))
+        credit = self.several_rates(-1, prices=prices, is_return=1, return_against=invoice.name)
+        for document, sign in ((invoice, 1), (credit, -1)):
+            self.assertIn(f"Celkem bez DPH {czk(sign * 2132.29)} DPH {czk(sign * 306.7)} Zaokrouhlení {czk(sign * 0.01)} ", self.print_html(document))
+        # Rounded to whole crowns: one row with the haléř and the Rounding Adjustment together, or none when they cancel out.
+        rounded = self.several_rates(prices={**prices, "Poukaz": 500.4}, disable_rounded_total=0)
+        self.assertEqual((rounded.rounding_adjustment, rounded.rounded_total), (-0.4, 2439))
+        text = self.print_html(rounded)
+        self.assertIn(f"Zaokrouhlení {czk(-0.39)} ", text)
+        self.assertEqual(text.count("Zaokrouhlení"), 1)
+        rounded = self.several_rates(prices={**prices, "Poukaz": 500.01}, disable_rounded_total=0)
+        self.assertEqual((rounded.rounding_adjustment, rounded.rounded_total), (-0.01, 2439))
+        self.assertNotIn("Zaokrouhlení", self.print_html(rounded))
+        self.assertNotIn("Zaokrouhlení", self.print_html(self.several_rates()))
+        # A real mismatch is not rounding: it stays visible.
+        invoice.reload()
+        for difference, printed in ((0.05, True), (0.06, False), (-0.06, False), (1, False)):
+            invoice.grand_total = 2438.99 + difference
+            self.assertEqual("Zaokrouhlení" in self.print_html(invoice, reload=False), printed, difference)
+
+    def test_layout_works_in_wkhtmltopdf(self):
+        style = re.search(r"(?s)<style>(.*?)</style>", re.sub(r"(?s)/\*.*?\*/", "", self.render())).group(1)
+        for unsupported in ("flex", "grid", "var("):
+            self.assertNotIn(unsupported, style)
 
     def test_credit_note_says_what_it_corrects_and_why(self):
         invoice = sales_invoice(self.company, self.customer, "2026-12-18", 100, "Domestic")

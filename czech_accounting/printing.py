@@ -95,6 +95,17 @@ def vat_breakdown(doc):
     return [] if len(lines) == 1 and set(base) <= {tax.rate for tax in doc.taxes} else lines
 
 
+def total_rounding(doc):
+    """What rounding adds to the printed base and VAT to make the total: the Rounding Adjustment and, for prices including VAT, the
+    haléř ERPNext adds to Grand Total and posts to the round-off account. ERPNext does so up to 5 units of the last decimal place
+    (adjust_grand_total_for_inclusive_tax); a bigger difference is not rounding, so it is left out and the total visibly does not add up."""
+    places = doc.precision("grand_total")
+    haler = round(doc.grand_total - doc.net_total - sum(tax.tax_amount_after_discount_amount for tax in doc.taxes), places)
+    if abs(haler) > 5 / 10**places:
+        haler = 0
+    return round(haler + (doc.rounding_adjustment if doc.rounded_total else 0), places)
+
+
 def is_tax_document(doc):
     """False for an invoice whose items are all outside VAT (sale of vouchers); it has no base, VAT or date of taxable supply."""
     return doc.get("cz_vat_supply_type") != OUT_OF_SCOPE and any(

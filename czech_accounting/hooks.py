@@ -77,6 +77,7 @@ jinja = {
         "czech_accounting.printing.invoice_bank_details",
         "czech_accounting.printing.item_vat_rate",
         "czech_accounting.printing.vat_breakdown",
+        "czech_accounting.printing.total_rounding",
         "czech_accounting.printing.correction_reason",
         "czech_accounting.printing.is_tax_document",
         "czech_accounting.printing.print_accent_color",

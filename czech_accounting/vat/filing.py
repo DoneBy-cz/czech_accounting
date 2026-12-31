@@ -66,8 +66,7 @@ def company_header(company: str) -> dict:
 
 
 def _fields(doctype: str) -> list[str]:
-    fields = [PARTY[doctype], "base_grand_total", "cz_duzp", "posting_date", "cz_reverse_charge_code", "is_return",
-              "return_against"]
+    fields = [PARTY[doctype], "base_grand_total", "cz_duzp", "posting_date", "cz_reverse_charge_code", "is_return"]
     if doctype == "Purchase Invoice":
         fields.append("bill_no")
     if frappe.get_meta(doctype).has_field("tax_id"):
@@ -87,9 +86,6 @@ def control_statement_documents(company: str, period: str) -> list[dict]:
             document = {"gross": gross, "number": (d.get("bill_no") or "").strip() or d.name,
                         "duzp": d.cz_duzp or d.posting_date, "party_tax_id": party_tax_id,
                         "reverse_charge_code": d.cz_reverse_charge_code, "is_return": bool(cint(d.is_return))}
-            if document["is_return"] and d.return_against:
-                # A corrective document goes to the section of the original document (GFŘ guidance to DPHKH1).
-                document["limit_gross"] = frappe.db.get_value(doctype, d.return_against, "base_grand_total")
             out.extend({**line, **document} for line in report.document_lines(direction, d, tax_table))
     return out
 

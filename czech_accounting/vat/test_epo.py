@@ -123,13 +123,14 @@ class TestControlStatement(unittest.TestCase):
         self.assertEqual([row["c_evid_dd"] for row in sections["B2"]], ["B"])
         self.assertEqual(sections["B3"], {"zakl_dane1": D("8264.46"), "dan1": D("1735.54")})
 
-    def test_credit_note_follows_the_original_document(self):
-        credit_note = doc(r.OUTPUT, r.DOMESTIC, "DN-1", "-2000.00", "-420.00", party="CZ25596641", is_return=True)
-        small_original = dict(credit_note, number="DN-2", limit_gross=D("9000.00"))
-        sections = epo.classify_control_statement([dict(credit_note, limit_gross=D("24200.00")), small_original, credit_note])
-        # Original above the limit -> A.4 although the credit note itself is small; otherwise A.5 by its own total.
-        self.assertEqual([(row["c_evid_dd"], row["zakl_dane1"]) for row in sections["A4"]], [("DN-1", D("-2000.00"))])
-        self.assertEqual(sections["A5"], {"zakl_dane1": D("-4000.00"), "dan1": D("-840.00")})
+    def test_limit_of_a_credit_note_is_its_own_absolute_total(self):
+        sections = epo.classify_control_statement([
+            doc(direction, r.DOMESTIC, number, base, tax, party="CZ25596641", is_return=True)
+            for direction in (r.OUTPUT, r.INPUT)
+            for number, base, tax in (("SMALL", "-8264.46", "-1735.54"), ("BIG", "-8264.47", "-1735.54"))])
+        for rows, total in (("A4", "A5"), ("B2", "B3")):
+            self.assertEqual([(row["c_evid_dd"], row["zakl_dane1"]) for row in sections[rows]], [("BIG", D("-8264.47"))])
+            self.assertEqual(sections[total], {"zakl_dane1": D("-8264.46"), "dan1": D("-1735.54")})
 
     def test_vetac_totals(self):
         xml = epo.build_dphkh1(HEADER, "2026-11", self.sections, date(2026, 12, 18))

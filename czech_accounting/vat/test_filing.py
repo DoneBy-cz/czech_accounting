@@ -90,11 +90,9 @@ class TestFiling(IntegrationTestCase):
         self.assertEqual(by_tag("VetaA4"), [
             {"dic_odb": dic, "c_evid_dd": self.big.name, "dppd": "05.11.2026", "kod_rezim_pl": "0", "zdph_44": "N",
              "zakl_dane1": "20000.00", "dan1": "4200.00"},
-            # 6 050 CZK incl. VAT, but its original is above the limit, so it stays in A.4.
-            {"dic_odb": dic, "c_evid_dd": self.credit_note.name, "dppd": "20.11.2026", "kod_rezim_pl": "0", "zdph_44": "N",
-             "zakl_dane1": "-5000.00", "dan1": "-1050.00"},
         ])
-        self.assertEqual(by_tag("VetaA5"), [{"zakl_dane1": "2000.00", "dan1": "420.00"}])
+        # The small invoice and the credit note of 6 050 CZK incl. VAT, although its original is in A.4.
+        self.assertEqual(by_tag("VetaA5"), [{"zakl_dane1": "-3000.00", "dan1": "-630.00"}])
         self.assertEqual(by_tag("VetaB2"), [
             {"dic_dod": self.supplier_dic[2:], "c_evid_dd": self.bill_no, "dppd": "07.11.2026", "pomer": "N", "zdph_44": "N",
              "zakl_dane1": "30000.00", "dan1": "6300.00"}])

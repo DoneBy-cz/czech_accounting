@@ -161,10 +161,23 @@ def _no_tax_amount(doc):
 
 # --- Purchase Invoice ---------------------------------------------------------
 
+def _posting_date_of_credit_note(doc):
+    """ERPNext copies the posting date of the original invoice, so it must not set the tax point of self-assessed VAT.
+    A domestic credit note is refused later without the date of receipt; the other supply types have no line in the return."""
+    supply_type = doc.cz_vat_supply_type
+    if not supply_type or apply_rule(rules.regime, rules.INPUT, supply_type).self_assessed:
+        frappe.throw(_("Enter the date of the supplier's credit note or the date it was received; the posting date may be "
+                       "copied from the original invoice and would put the credit note into its VAT period."), title=_("VAT"))
+    return doc.posting_date
+
+
 def before_validate_purchase_invoice(doc, method=None):
     if not is_czech_company(doc.company):
         return
-    doc.cz_duzp = doc.cz_duzp or doc.bill_date or doc.posting_date
+    if cint(doc.is_return):
+        doc.cz_duzp = doc.cz_duzp or doc.bill_date or doc.cz_date_received or _posting_date_of_credit_note(doc)
+    else:
+        doc.cz_duzp = doc.cz_duzp or doc.bill_date or doc.posting_date
     doc.cz_variable_symbol = rules.variable_symbol(doc.cz_variable_symbol or doc.bill_no)
     if not _common(doc, rules.INPUT):
         return

@@ -64,6 +64,17 @@ Accounting Act § 35 requires correcting incomplete, non-provable, incorrect, or
 
 VAT corrections are transaction-specific. Corrective tax documents must link to original treatment and enter the correct VAT evidence and period. A separate professional mapping is required for each correction reason/regime.
 
+A correction of the tax base is a separate supply on the day its reason arose (VAT Act § 42(3)(a)). A credit note in ERPNext therefore does not copy `cz_duzp` and `cz_date_received` from the original invoice. Empty dates are filled on the first save:
+
+- issued: DUZP is the issue date;
+- received: DUZP is the date of the supplier's document, otherwise the date of receipt. With neither, a credit note with self-assessed VAT (§ 92a, EU, third-country service) or without a supply type is refused, because ERPNext copies the posting date of the original. A domestic one always needs the date of receipt.
+
+These are defaults for the accountant to check:
+
+- Changing the issue date of a saved draft does not change its DUZP.
+- Drafts of credit notes created before this rule keep the copied dates. Go through them before upgrading a site (list of Sales and Purchase Invoices, *Draft*, *Is Return*).
+- A domestic received credit note cannot be moved to a period before the date of receipt or DUZP: the server refuses it. When the buyer learned of the reason earlier (§ 74(4)), the accountant must decide how to record it.
+
 ## Pinned implementation
 
 ERPNext mappings are design hypotheses:

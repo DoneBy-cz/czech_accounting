@@ -9,6 +9,7 @@
   "fieldtype": "Date",
   "insert_after": "posting_date",
   "description": "Datum uskutečnění zdanitelného plnění (§ 21 ZDPH). Tax point; distinct from the accounting posting date.",
+  "no_copy": 1,
   "translatable": 0
  },
  {
@@ -21,6 +22,7 @@
   "fieldtype": "Date",
   "insert_after": "bill_date",
   "description": "Datum přijetí. Drives input-VAT deduction timing (§ 73 ZDPH, receipt-date rule).",
+  "no_copy": 1,
   "translatable": 0
  },
  {
@@ -81,6 +83,7 @@
   "fieldtype": "Date",
   "insert_after": "posting_date",
   "description": "Datum uskutečnění zdanitelného plnění (§ 21 ZDPH). VAT liability arises at DUZP, not the invoice date.",
+  "no_copy": 1,
   "translatable": 0
  },
  {

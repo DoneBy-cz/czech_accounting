@@ -13,7 +13,7 @@ import json
 import frappe
 from erpnext.stock.get_item_details import NOT_APPLICABLE_TAX
 from frappe import _
-from frappe.utils import cint, flt
+from frappe.utils import cint, flt, nowdate
 
 from czech_accounting.printing import correction_reason, is_tax_document
 from czech_accounting.vat import rules
@@ -164,7 +164,10 @@ def _no_tax_amount(doc):
 def before_validate_purchase_invoice(doc, method=None):
     if not is_czech_company(doc.company):
         return
-    doc.cz_duzp = doc.cz_duzp or doc.bill_date or doc.posting_date
+    # ERPNext copies the posting date into a debit note or a duplicate (and resets it to today only after this hook), so it
+    # is the last resort for the tax point.
+    posting_date = doc.posting_date if cint(doc.set_posting_time) else nowdate()
+    doc.cz_duzp = doc.cz_duzp or doc.bill_date or doc.cz_date_received or posting_date
     doc.cz_variable_symbol = rules.variable_symbol(doc.cz_variable_symbol or doc.bill_no)
     if not _common(doc, rules.INPUT):
         return

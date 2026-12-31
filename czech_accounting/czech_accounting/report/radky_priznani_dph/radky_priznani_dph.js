@@ -26,12 +26,14 @@ frappe.query_reports["Radky priznani DPH"] = {
 	],
 	onload(report) {
 		// EPO XML of the period for upload to the tax portal; the server builds it from the same invoices as this report.
-		const download = (method) => {
+		const download = (method, module = "vat.filing") => {
 			const { company, period } = report.get_values() || {};
 			if (!company || !period) return;
-			open_url_post(`/api/method/czech_accounting.vat.filing.${method}`, { company, period });
+			open_url_post(`/api/method/czech_accounting.${module}.${method}`, { company, period });
 		};
 		report.page.add_inner_button(__("Download VAT return XML"), () => download("download_vat_return"));
 		report.page.add_inner_button(__("Download control statement XML"), () => download("download_control_statement"));
+		// The issued invoices of the same period for an accountant who keeps the books in Pohoda.
+		report.page.add_inner_button(__("Download issued invoices for Pohoda"), () => download("download", "pohoda.export"));
 	},
 };

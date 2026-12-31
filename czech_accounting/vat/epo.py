@@ -233,9 +233,8 @@ def classify_control_statement(documents: list[dict]) -> dict:
     "B3": {sums}}``; a row maps XML attribute names to values (Decimal amounts, date objects).
     Rows with the same evidence number (and the same party and date or code) are merged into one.
 
-    The 10 000 CZK limit is judged by ``limit_gross`` when given, else by ``gross``: a corrective
-    document (credit note) is reported in the same section as the original document (GFŘ guidance to
-    the control statement), so the caller passes the original's total incl. VAT there.
+    The 10 000 CZK limit is judged by the absolute value of ``gross``. For a credit note that is the
+    correction itself, not the original document (DPHKH1 instructions, A.4, A.5, B.2 and B.3).
     """
     rows: dict[str, dict[tuple, dict]] = {s: {} for s in ROW_SECTIONS}
     sums: dict[str, dict[str, Decimal]] = {s: defaultdict(Decimal) for s in SUM_SECTIONS}
@@ -258,7 +257,7 @@ def classify_control_statement(documents: list[dict]) -> dict:
         if isinstance(day, str):
             day = date.fromisoformat(day[:10])
         r = rules.regime(direction, supply_type)
-        above_limit = abs(Decimal(str(d.get("limit_gross", d["gross"])))) > CONTROL_STATEMENT_LIMIT
+        above_limit = abs(Decimal(str(d["gross"]))) > CONTROL_STATEMENT_LIMIT
         if r.taxed:
             suffix = RATE_SUFFIX[rules.rate_key(d["rate"])]
             by_rate = {f"zakl_dane{suffix}": base, f"dan{suffix}": tax}

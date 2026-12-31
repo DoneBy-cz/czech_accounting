@@ -301,9 +301,10 @@ class TestSalesWithSeveralRates(CzechVATTestCase):
         payer = {"tax_id": "CZ12345678", "date": "2026-12-11"}
         invoice = self.shop_invoice([*self.ROWS[:2], ("Poukaz", 1, 9000, "N/A")], **payer)
         self.shop_invoice([("Kniha", -1, 560, 12)], is_return=1, return_against=invoice.name, **payer)
-        full, credit = sections()["A4"]
+        full, = sections()["A4"]
         self.assertEqual({k: full.get(k) for k in both}, both)
-        self.assertEqual({k: v for k, v in credit.items() if k in both and v}, {"zakl_dane2": D(-500), "dan2": D(-60)})
+        # The credit note is below the limit by itself, so it is only in the sums with the first invoice.
+        self.assertEqual({k: v for k, v in sections()["A5"].items() if v}, {**both, "zakl_dane2": D(500), "dan2": D(60)})
 
     def test_voucher_alone_is_out_of_scope(self):
         for rate in ("N/A", 0):

@@ -4,7 +4,8 @@
 Řádky přiznání DPH by a company whose accountant still keeps the books in Pohoda.
 
 The XML itself is built in ``czech_accounting.pohoda.data_pack``; this module reads the company and the invoices.
-The invoices and the access checks are the ones of the report, so the file matches the VAT return.
+The invoices and the access checks are the ones of the report, so the file matches the VAT return. An invoice that
+cannot be exported is left out only after the user confirmed it: ``check`` lists them, ``download`` takes the list back.
 """
 from __future__ import annotations
 
@@ -18,18 +19,15 @@ from czech_accounting.czech_accounting.report.radky_priznani_dph import radky_pr
 from czech_accounting.pohoda import data_pack
 from czech_accounting.vat.filing import FILING_ROLES, send_xml
 from czech_accounting.vat.invoices import apply_rule
-from czech_accounting.vat.rules import OUTPUT
+from czech_accounting.vat.rules import OUTPUT, VATRuleError
 
 
-def _check_no_invoice_is_left_out(company: str, period: str):
+def _invoices_without_period(company: str, period: str) -> list[str]:
     """Invoices are selected by VAT period; one submitted without it (before the app was installed) would be missing."""
     first = f"{period}-01"
-    names = frappe.get_all("Sales Invoice", pluck="name", order_by="name", filters={
+    return frappe.get_all("Sales Invoice", pluck="name", order_by="name", filters={
         "company": company, "docstatus": 1, "cz_vat_period": ["is", "not set"],
         "posting_date": ["between", [get_first_day(first), get_last_day(first)]]})
-    if names:
-        frappe.throw(_("These invoices have no VAT period and would be missing from the file: {0}.").format(", ".join(names)),
-                     title=_("Pohoda export"))
 
 
 def _check_single_rate(doc):
@@ -38,8 +36,7 @@ def _check_single_rate(doc):
     for item in doc.items:
         rates.update(flt(rate) for rate in json.loads(item.item_tax_rate or "{}").values())
     if rates - {0.0} - {flt(doc.cz_vat_rate)} or any(i.item_tax_template for i in doc.items):
-        frappe.throw(_("Invoice {0} has items with different VAT rates, which cannot be exported to Pohoda yet; "
-                       "enter it there by hand.").format(doc.name), title=_("Pohoda export"))
+        raise VATRuleError("Items with different VAT rates cannot be exported to Pohoda yet.")
 
 
 def _partner(doc) -> dict:
@@ -55,11 +52,14 @@ def _partner(doc) -> dict:
 
 
 def invoice_data(name: str, period: str) -> dict:
-    """One submitted Sales Invoice in the shape ``data_pack.build`` expects."""
+    """One submitted Sales Invoice in the shape ``data_pack.data_pack_item`` expects."""
     doc = frappe.get_doc("Sales Invoice", name)
+    if doc.is_opening == "Yes":
+        raise VATRuleError("An opening balance is not exported, Pohoda already has the original invoice.")
+    if not doc.cz_vat_period:
+        raise VATRuleError("The invoice has no VAT period.")
     if cint(doc.is_debit_note):
-        frappe.throw(_("Invoice {0} is a debit note, which cannot be exported to Pohoda; enter it there by hand.").format(name),
-                     title=_("Pohoda export"))
+        raise VATRuleError("A debit note cannot be exported to Pohoda.")
     _check_single_rate(doc)
     original = frappe._dict()
     if cint(doc.is_return) and doc.return_against:
@@ -75,23 +75,68 @@ def invoice_data(name: str, period: str) -> dict:
         "items": [{"text": i.item_name or i.item_code, "qty": i.qty, "unit": i.uom, "amount": i.net_amount} for i in doc.items],
         # VAT from the tax rows, as in the VAT return: with prices including VAT the invoice's own sum may hide haléře.
         "net_total": doc.net_total, "tax": sum(flt(t.tax_amount_after_discount_amount) for t in doc.taxes),
-        "rounding": doc.rounding_adjustment, "total": doc.rounded_total or doc.grand_total,
+        # Not rounded_total: its zero means both "rounded to zero" and "rounding is off".
+        "grand_total": doc.grand_total, "total": flt(doc.grand_total) + flt(doc.rounding_adjustment),
     }
 
 
-def pohoda_xml(company: str, period: str) -> tuple[str, bytes]:
-    names = [d.name for direction, _table, rows in report.invoices(company, period) if direction == OUTPUT for d in rows]
-    _check_no_invoice_is_left_out(company, period)
+def _company_ico(company: str) -> str:
     ico = cstr(frappe.db.get_value("Company", company, "cz_ico")).strip()
     if not ico:
         frappe.throw(_("Fill in the IČO on Company {0}; Pohoda checks that the file belongs to it.").format(company),
                      title=_("Pohoda export"))
-    invoices = [invoice_data(name, period) for name in names]
-    return f"Pohoda_{ico}_{period}.xml", apply_rule(data_pack.build, ico, invoices, f"ERPNext {period}")
+    return ico
+
+
+def _convert(company: str, period: str) -> tuple[list, dict[str, str]]:
+    """The dataPack items of the period and the invoices that cannot be exported as ``{name: reason}``."""
+    names = [d.name for direction, _table, rows in report.invoices(company, period) if direction == OUTPUT for d in rows]
+    items, skipped = [], {}
+    for name in names + _invoices_without_period(company, period):
+        try:
+            items.append(data_pack.data_pack_item(invoice_data(name, period)))
+        except VATRuleError as e:
+            skipped[name] = _(e.template).format(*e.args_)
+    return items, skipped
+
+
+def _cancelled(company: str, period: str, exported: list[str]) -> list[dict]:
+    """Cancelled invoices of the period and those replaced by an exported one. Pohoda may already have them from an
+    earlier import and does not recognise the replacement, because it has another number."""
+    names = set(frappe.get_list("Sales Invoice", pluck="name", limit_page_length=0, filters={
+        "company": company, "docstatus": 2, "cz_vat_period": period, "is_opening": ["!=", "Yes"]}))
+    names.update(frappe.get_all("Sales Invoice", pluck="amended_from", filters={
+        "name": ["in", exported], "amended_from": ["is", "set"]}))
+    replaced_by = dict(frappe.get_all("Sales Invoice", fields=["amended_from", "name"], as_list=True, filters={
+        "amended_from": ["in", list(names)], "docstatus": 1}))
+    return [{"invoice": name, "replaced_by": replaced_by.get(name)} for name in sorted(names)]
+
+
+def pohoda_xml(company: str, period: str, confirmed=()) -> tuple[str, bytes]:
+    """File name and content. ``confirmed`` are the invoices the user agreed to leave out."""
+    items, skipped = _convert(company, period)
+    ico = _company_ico(company)
+    unconfirmed = [f"{name}: {reason}" for name, reason in skipped.items() if name not in confirmed]
+    if unconfirmed:
+        frappe.throw(_("These invoices would be missing from the file:") + "<br>"
+                     + "<br>".join(map(frappe.utils.escape_html, unconfirmed)), title=_("Pohoda export"))
+    return f"Pohoda_{ico}_{period}.xml", apply_rule(data_pack.build, ico, items, f"ERPNext {period}")
 
 
 @frappe.whitelist()
-def download(company: str, period: str):
-    """Issued invoices and credit notes of a monthly VAT period as a Pohoda XML file download."""
+def check(company: str, period: str) -> dict:
+    """What the user must know before the download: how many invoices the file will have, which will be missing and
+    why, and which were cancelled."""
     frappe.only_for(FILING_ROLES)
-    send_xml(*pohoda_xml(company, period))
+    items, skipped = _convert(company, period)
+    _company_ico(company)
+    return {"count": len(items), "skipped": [{"invoice": name, "reason": reason} for name, reason in skipped.items()],
+            "cancelled": _cancelled(company, period, [item.get("id") for item in items])}
+
+
+@frappe.whitelist()
+def download(company: str, period: str, confirmed: str = "[]"):
+    """Issued invoices and credit notes of a monthly VAT period as a Pohoda XML file download. ``confirmed`` is a JSON
+    list of the invoices the user agreed to leave out."""
+    frappe.only_for(FILING_ROLES)
+    send_xml(*pohoda_xml(company, period, frappe.parse_json(confirmed)))

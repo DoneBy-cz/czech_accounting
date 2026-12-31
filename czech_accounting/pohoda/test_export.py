@@ -11,7 +11,7 @@ import frappe
 from frappe.tests import IntegrationTestCase
 
 from czech_accounting.pohoda import data_pack, export
-from czech_accounting.testing import customer, new_czech_company, sales_invoice
+from czech_accounting.testing import account, customer, new_czech_company, sales_invoice
 
 PERIOD = "2026-11"
 ICO = "12345678"
@@ -91,21 +91,108 @@ class TestPohodaExport(IntegrationTestCase):
         with self.assertRaisesRegex(frappe.ValidationError, "no issued invoice"):
             export.pohoda_xml(self.company, "2026-01")
 
-    def test_reverse_charge_stops_the_export(self):
-        doc = sales_invoice(self.company, self.standard.customer, "2026-11-09", 500, "Reverse charge (§ 92)",
-                            cz_reverse_charge_code="4")
-        with self.assertRaisesRegex(frappe.ValidationError, doc.name):
-            export.pohoda_xml(self.company, PERIOD)
-
-    def test_items_with_another_vat_rate_stop_the_export(self):
+    def test_every_problem_is_listed_and_the_rest_needs_a_confirmation(self):
+        charge = sales_invoice(self.company, self.standard.customer, "2026-11-09", 500, "Reverse charge (§ 92)",
+                               cz_reverse_charge_code="4")
         frappe.db.set_value("Sales Invoice Item", self.standard.items[0].name, "item_tax_rate", '{"343.200": 12}')
-        with self.assertRaisesRegex(frappe.ValidationError, "different VAT rates"):
-            export.pohoda_xml(self.company, PERIOD)
+        frappe.db.set_value("Sales Invoice", self.foreign.name, "cz_vat_period", None)
+        result = export.check(self.company, PERIOD)
+        reasons = {row["invoice"]: row["reason"] for row in result["skipped"]}
+        self.assertEqual(list(reasons), [self.standard.name, charge.name, self.foreign.name])
+        for doc, reason in ((charge, "Reverse charge"), (self.standard, "different VAT rates"), (self.foreign, "no VAT period")):
+            self.assertIn(reason, reasons[doc.name])
+        self.assertEqual(result["count"], 2)
 
-    def test_invoice_without_vat_period_stops_the_export(self):
-        frappe.db.set_value("Sales Invoice", self.standard.name, "cz_vat_period", None)
-        with self.assertRaisesRegex(frappe.ValidationError, self.standard.name):
-            export.pohoda_xml(self.company, PERIOD)
+        # Without the confirmation, or with a confirmation of another list, there is no file.
+        for confirmed in ((), (charge.name, self.standard.name)):
+            with self.assertRaisesRegex(frappe.ValidationError, self.foreign.name):
+                export.pohoda_xml(self.company, PERIOD, confirmed)
+        xml = export.pohoda_xml(self.company, PERIOD, list(reasons))[1]
+        self.assertEqual([item.get("id") for item in ET.fromstring(xml)], [self.reduced.name, self.credit_note.name])
+
+    def test_nothing_to_confirm(self):
+        self.assertEqual(export.check(self.company, PERIOD), {"count": 4, "skipped": [], "cancelled": []})
+
+    def exported(self, doc):
+        """The only document of September 2026: amounts of its lines, rounding mode and the rounding."""
+        doc.reload()
+        root = ET.fromstring(export.pohoda_xml(self.company, "2026-09")[1])
+        self.assertEqual([item.get("id") for item in root], [doc.name])
+        amounts = lambda tag: [e.text for e in root.iterfind(f".//typ:{tag}", NS)]  # noqa: E731
+        return amounts("price"), amounts("priceVAT"), root.find(".//inv:roundingDocument", NS).text, amounts("priceRound")
+
+    def september(self, amount, rate=21, **values):
+        return sales_invoice(self.company, self.standard.customer, "2026-09-05", amount, "Domestic", rate=rate, **values)
+
+    def test_haler_between_the_vat_and_the_total(self):
+        # 107.55 - 10 % of the total: ERPNext posts 96.79 + 11.61 = 108.40, but its total is 108.41, rounded to 108.
+        discount = {"apply_discount_on": "Grand Total", "additional_discount_percentage": 10}
+        doc = self.september(107.55, 12, **discount)
+        self.assertEqual((doc.net_total, doc.grand_total, doc.rounded_total), (96.79, 108.41, 108))
+        self.assertEqual(self.exported(doc), (["96.79"], ["11.61"], "math2one", ["-0.40"]))
+
+    def test_haler_without_rounding_to_koruna(self):
+        doc = self.september(107.55, 12, apply_discount_on="Grand Total", additional_discount_percentage=10,
+                             disable_rounded_total=1)
+        self.assertEqual((doc.grand_total, doc.rounded_total), (108.41, 0))
+        self.assertEqual(self.exported(doc), (["96.79", "0.01"], ["11.61", "0.00"], "none", ["0.00"]))
+
+    def test_total_rounded_to_zero(self):
+        doc = self.september(0.25)
+        self.assertEqual((doc.grand_total, doc.rounded_total), (0.30, 0))
+        self.assertEqual(self.exported(doc), (["0.25"], ["0.05"], "math2one", ["-0.30"]))
+
+    def test_credit_note_with_half_a_koruna(self):
+        from erpnext.accounts.doctype.sales_invoice.sales_invoice import make_sales_return
+
+        original = sales_invoice(self.company, self.standard.customer, "2026-08-05", 99.59, "Domestic")
+        note = make_sales_return(original.name)
+        note.posting_date = note.due_date = note.cz_duzp = "2026-09-20"
+        note.set_posting_time = 1
+        note.insert()
+        note.submit()
+        self.assertEqual((note.grand_total, note.rounded_total), (-120.5, -120))
+        self.assertEqual(self.exported(note), (["-99.59", "0.50"], ["-20.91", "0.00"], "none", ["0.00"]))
+
+    def test_control_character_in_a_text(self):
+        doc = self.september(100, submit=False)
+        doc.items[0].item_name = "Kabel\x0b3 m"
+        doc.save()
+        doc.submit()
+        self.assertEqual(self.exported(doc)[0], ["100.00"])
+
+    def test_opening_balance_is_left_out_with_a_notice(self):
+        doc = self.september(1000, submit=False)
+        doc.is_opening, doc.cz_vat_supply_type, doc.taxes = "Yes", "Out of scope", []
+        doc.items[0].income_account = frappe.db.get_value("Account", {"company": self.company, "account_type": "Temporary"})\
+            or account(self.company, "701")
+        doc.save()
+        doc.submit()
+        doc.reload()
+        self.assertEqual(doc.is_opening, "Yes")
+        result = export.check(self.company, "2026-09")
+        self.assertEqual((result["count"], [row["invoice"] for row in result["skipped"]]), (0, [doc.name]))
+        self.assertIn("opening", result["skipped"][0]["reason"])
+        with self.assertRaisesRegex(frappe.ValidationError, "no issued invoice"):
+            export.pohoda_xml(self.company, "2026-09", [doc.name])
+
+    def test_cancelled_and_amended_invoices_are_announced(self):
+        first, only_cancelled = self.september(100), self.september(200)
+        for doc in (first, only_cancelled):
+            doc.reload()
+            doc.cancel()
+        amended = frappe.copy_doc(first)
+        amended.amended_from, amended.docstatus = first.name, 0
+        amended.insert()
+        amended.submit()
+        self.assertEqual(export.check(self.company, "2026-09"), {"count": 1, "skipped": [], "cancelled": [
+            {"invoice": first.name, "replaced_by": amended.name}, {"invoice": only_cancelled.name, "replaced_by": None}]})
+
+        # The replacement may be in another period than the cancelled invoice.
+        frappe.db.set_value("Sales Invoice", first.name, "cz_vat_period", "2026-08")
+        frappe.db.set_value("Sales Invoice", only_cancelled.name, "cz_vat_period", "2026-08")
+        self.assertEqual(export.check(self.company, "2026-09")["cancelled"],
+                         [{"invoice": first.name, "replaced_by": amended.name}])
 
     def test_company_without_ico(self):
         frappe.db.set_value("Company", self.company, "cz_ico", None)
@@ -121,12 +208,14 @@ class TestPohodaExport(IntegrationTestCase):
             frappe.set_user(email)
             try:
                 if allowed:
-                    export.download(self.company, PERIOD)
+                    self.assertEqual(export.check(self.company, PERIOD)["count"], 4)
+                    export.download(self.company, PERIOD, "[]")
                     self.assertEqual(frappe.response.type, "download")
                     self.assertTrue(frappe.response.filecontent.startswith(b"<?xml"))
                 else:
-                    with self.assertRaises(frappe.PermissionError):
-                        export.download(self.company, PERIOD)
+                    for method in (export.check, export.download):
+                        with self.assertRaises(frappe.PermissionError):
+                            method(self.company, PERIOD)
             finally:
                 frappe.set_user("Administrator")
                 frappe.local.response = frappe._dict()

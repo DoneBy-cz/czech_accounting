@@ -32,21 +32,22 @@ GERMAN = {"company": "Müller Straßenbau GmbH", "street": "Hauptstraße 5", "ci
           "ico": None, "dic": "DE999999999"}
 
 
-def invoice(number, day, items, net_total, tax, total, rounding=0, **values):
+def invoice(number, day, items, net_total, tax, total, grand_total=None, **values):
     return {
         "number": number, "is_return": False, "original_number": None, "original_variable_symbol": None,
         "variable_symbol": rules.variable_symbol(number), "issue_date": day, "duzp": day, "vat_date": day,
         "due_date": "2026-11-30", "supply_type": rules.DOMESTIC, "rate": "21", "currency": "CZK", "conversion_rate": 1,
-        "partner": CZECH, "net_total": net_total, "tax": tax, "rounding": rounding, "total": total,
+        "partner": CZECH, "net_total": net_total, "tax": tax, "total": total,
+        "grand_total": total if grand_total is None else grand_total,
         "items": [{"text": text, "qty": qty, "unit": unit, "amount": amount} for text, qty, unit, amount in items], **values}
 
 
 SAMPLE = [
     invoice("FV-2026-0001", "2026-11-05", [("Údržba webu", 10, "hod", 1001.00), ("Školení účetních", 3, "ks", 333.34)],
-            1334.34, 280.21, 1615, 0.45),
+            1334.34, 280.21, 1615, 1614.55),
     invoice("FV-2026-0002", "2026-11-06", [("Učebnice A", 1, "ks", 10.04), ("Učebnice B", 1, "ks", 10.04),
                                            ("Učebnice C", 1, "ks", 10.04)], 30.12, 3.61, 33.73, rate="12"),
-    invoice("FV-2026-0003", "2026-11-20", [("Údržba webu", -1, "hod", -100.10)], -100.10, -21.02, -121, 0.12,
+    invoice("FV-2026-0003", "2026-11-20", [("Údržba webu", -1, "hod", -100.10)], -100.10, -21.02, -121, -121.12,
             is_return=True, original_number="FV-2026-0001", original_variable_symbol="20260001"),
     invoice("FV-2026-0004", "2026-11-21", [("Dřevěný stůl", 2, "ks", 1000)], 1000, 0, 1000, supply_type=rules.EU_SUPPLY,
             currency="EUR", conversion_rate=24.305, partner=GERMAN),
@@ -54,7 +55,11 @@ SAMPLE = [
 
 
 def build(*invoices):
-    return ET.fromstring(data_pack.build(ICO, list(invoices), "ERPNext 2026-11"))
+    return ET.fromstring(file_of(invoices))
+
+
+def file_of(invoices, note="ERPNext 2026-11"):
+    return data_pack.build(ICO, [data_pack.data_pack_item(i) for i in invoices], note)
 
 
 def texts(root, path):
@@ -70,7 +75,6 @@ class TestDataPack(unittest.TestCase):
         with self.assertRaises(rules.VATRuleError) as ctx:
             build(invoice)
         self.assertIn(message, str(ctx.exception))
-        self.assertIn(invoice["number"], str(ctx.exception))
 
     def test_header(self):
         root = build(SAMPLE[0])
@@ -123,7 +127,6 @@ class TestDataPack(unittest.TestCase):
         # 100.00 incl. 21 % = 82.64 + 17.36, while 21 % of 82.64 is 17.35.
         root = build(invoice("FV-1", "2026-11-05", [("Kniha", 1, "ks", 82.64)], 82.64, 17.36, 100))
         self.assertEqual((texts(root, ".//typ:price"), texts(root, ".//typ:priceVAT")), (["82.64"], ["17.36"]))
-        self.assertRefused(invoice("FV-2", "2026-11-05", [("Kniha", 1, "ks", 82.64)], 82.64, 17.35, 100), "do not add up")
 
     def test_foreign_customer(self):
         root = build(SAMPLE[3])
@@ -140,23 +143,47 @@ class TestDataPack(unittest.TestCase):
             amounts = sum(D(t) for tag in ("price", "priceVAT", "priceRound") for t in texts(item, f".//typ:{tag}"))
             self.assertEqual(amounts, D(expected))
 
+    def rounding(self, net, tax, grand_total, total, **values):
+        """Rounding mode, its amount and the amounts of the lines."""
+        root = build(invoice("FV-1", "2026-11-05", [("Služba", 1, "ks", net)], net, tax, total, grand_total, **values))
+        return [texts(root, f".//{path}") for path in ("inv:roundingDocument", "typ:priceRound", "typ:price")]
+
     def test_half_a_koruna_is_rounded_down_like_in_erpnext(self):
-        root = build(invoice("FV-1", "2026-11-05", [("Služba", 1, "ks", 100.50)], 100.50, 0, 100, -0.50, supply_type=rules.EXPORT))
-        self.assertEqual((texts(root, ".//inv:roundingDocument"), texts(root, ".//typ:priceRound")), (["down2one"], ["-0.50"]))
+        self.assertEqual(self.rounding(99.59, 20.91, 120.5, 120), [["down2one"], ["-0.50"], ["99.59"]])
+        # No Pohoda mode is surely the same for a negative half, so the rounding is a line outside VAT.
+        self.assertEqual(self.rounding(-99.59, -20.91, -120.5, -120), [["none"], ["0.00"], ["-99.59", "0.50"]])
+
+    def test_haler_of_a_discount_on_the_total(self):
+        self.assertEqual(self.rounding(2486.12, 298.33, 2784.46, 2784, rate="12"), [["math2one"], ["-0.45"], ["2486.12"]])
+        self.assertEqual(self.rounding(2486.12, 298.33, 2784.46, 2784.46, rate="12"), [["none"], ["0.00"], ["2486.12", "0.01"]])
+        # The haléř decides about the koruna: 100.50 with VAT, but 100.51 in ERPNext.
+        self.assertEqual(self.rounding(83.06, 17.44, 100.51, 101), [["none"], ["0.00"], ["83.06", "0.50"]])
+        self.assertEqual(self.rounding(2486.12, 298.33, 2784.46, 2784.46, rate="12", currency="EUR")[2], ["2486.12", "0.01"])
+
+    def test_rounding_line_is_outside_vat(self):
+        root = build(invoice("FV-1", "2026-11-05", [("Služba", 1, "ks", 100)], 100, 21, 121.01))
+        line = root.findall(".//inv:invoiceItem", NS)[1]
+        self.assertEqual(["".join(e.itertext()).strip() for e in line if e.tag != f"{{{data_pack.INV}}}homeCurrency"],
+                         ["Zaokrouhlení", "1", "false", "none", "UN"])
+
+    def test_control_characters(self):
+        root = build(invoice("FV-1", "2026-11-05", [("Kabel\x0b3 m\x00\ufffe", 1, "ks", 100)], 100, 21, 121))
+        self.assertEqual(texts(root, ".//inv:invoiceItem/inv:text"), ["Kabel 3 m  "])
 
     def test_encoding(self):
-        xml = data_pack.build(ICO, [changed(0, partner={**CZECH, "company": "Žluťoučký 東京"})], "x")
+        xml = file_of([changed(0, partner={**CZECH, "company": "Žluťoučký 東京"})])
         self.assertTrue(xml.startswith(b"<?xml version='1.0' encoding='windows-1250'?>"))
         self.assertIn("Žluťoučký ".encode("cp1250"), xml)
         # A character outside Windows-1250 is escaped, not lost.
         self.assertEqual(texts(ET.fromstring(xml), ".//typ:company"), ["Žluťoučký 東京"])
 
     def test_what_cannot_be_converted_is_refused(self):
-        self.assertRefused(changed(0, supply_type=rules.REVERSE_CHARGE, tax=0, rounding=0.66, total=1335), "Reverse charge")
-        self.assertRefused(changed(0, tax=300, rounding=0, total=1634.34), "does not match the rate")
+        self.assertRefused(changed(0, supply_type=rules.REVERSE_CHARGE, tax=0, grand_total=1334.34, total=1334), "Reverse charge")
+        self.assertRefused(changed(0, tax=300, grand_total=1634.34, total=1634), "does not match the rate")
         self.assertRefused(changed(0, total=1616), "do not add up")
-        self.assertRefused(changed(0, rounding=0.95, total=1615.50), "whole CZK")
-        self.assertRefused(changed(3, rounding=0.5, total=1000.5), "EUR")
+        self.assertRefused(changed(0, total=1615.50), "do not add up")
+        self.assertRefused(changed(0, grand_total=1614.61), "do not add up")
+        self.assertRefused(changed(0, net_total=1334.33), "do not add up")
         self.assertRefused(changed(0, number="F" * 33), "32 characters")
         with self.assertRaisesRegex(rules.VATRuleError, "VAT rate 15 %"):
             build(changed(0, rate="15"))
@@ -169,7 +196,7 @@ class TestDataPack(unittest.TestCase):
         if not os.path.exists(SAMPLE_FILE):
             self.skipTest("docs are not installed")
         with open(SAMPLE_FILE, "rb") as f:
-            self.assertEqual(f.read(), data_pack.build(ICO, SAMPLE, "ERPNext 2026-11") + b"\n")
+            self.assertEqual(f.read(), file_of(SAMPLE) + b"\n")
 
     def test_matches_official_schema(self):
         if lxml_etree is None:
@@ -180,10 +207,11 @@ class TestDataPack(unittest.TestCase):
             except OSError as e:
                 self.skipTest(f"the official schemas cannot be downloaded: {e}")
             schema = lxml_etree.XMLSchema(lxml_etree.parse(os.path.join(folder, "data.xsd")))
-        every_type = [changed(0, supply_type=t, tax=0, rounding=0, total=1334.34)
+        every_type = [changed(0, supply_type=t, tax=0, grand_total=1334.34, total=1334.34)
                       for t in data_pack.VAT_CLASSIFICATION if t != rules.DOMESTIC]
-        for invoices in (SAMPLE, every_type):
-            schema.assertValid(lxml_etree.fromstring(data_pack.build(ICO, invoices, "ERPNext 2026-11")))
+        rounding_line = [changed(0, total=1614.56, grand_total=1614.56), changed(3, total=1000.01, grand_total=1000.01)]
+        for invoices in (SAMPLE, every_type, rounding_line):
+            schema.assertValid(lxml_etree.fromstring(file_of(invoices)))
 
 
 def download_schemas(folder: str):

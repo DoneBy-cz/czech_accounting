@@ -46,14 +46,18 @@ Download issued invoices for Pohoda,Stáhnout vydané faktury pro Pohodu
 Pohoda export,Export do Pohody
 There is no issued invoice to export in this period.,V tomto období není žádná vydaná faktura k exportu.
 Fill in the IČO on Company {0}; Pohoda checks that the file belongs to it.,"Vyplňte IČO u firmy {0}; Pohoda kontroluje, že jí soubor patří."
-These invoices have no VAT period and would be missing from the file: {0}.,Tyto faktury nemají období DPH a v souboru by chyběly: {0}.
-"Invoice {0} has items with different VAT rates, which cannot be exported to Pohoda yet; enter it there by hand.","Faktura {0} má položky s různými sazbami DPH, které zatím nejde do Pohody převést; zadejte ji tam ručně."
-"Invoice {0} is a debit note, which cannot be exported to Pohoda; enter it there by hand.","Faktura {0} je vrubopis, který nejde do Pohody převést; zadejte ji tam ručně."
-Invoice {0}: supply type '{1}' cannot be exported to Pohoda; enter the invoice there by hand.,Faktura {0}: typ plnění „{1}“ nejde do Pohody převést; zadejte ji tam ručně.
-"Invoice {0}: supply type '{1}' has no VAT, but the invoice does.","Faktura {0}: typ plnění „{1}“ je bez DPH, ale faktura DPH má."
-Invoice {0}: VAT {1} does not match the rate {2} % of its items.,Faktura {0}: DPH {1} neodpovídá sazbě {2} % jejích položek.
-"Invoice {0}: items, VAT and rounding do not add up to the invoice total {1}.","Faktura {0}: položky, DPH a zaokrouhlení nedávají celkovou částku {1}."
-Invoice {0}: Pohoda cannot import the rounding of an invoice in {1}.,Faktura {0}: zaokrouhlení faktury v měně {1} Pohoda neumí převzít.
-"Invoice {0}: only rounding to whole CZK can be exported, not {1} to {2}.","Faktura {0}: převést jde jen zaokrouhlení na celé koruny, ne z {1} na {2}."
-Invoice {0}: item '{1}' has zero quantity.,Faktura {0}: položka „{1}“ má nulové množství.
-Invoice {0}: {1} '{2}' is longer than the {3} characters Pohoda allows.,"Faktura {0}: {1} „{2}“ je delší než {3} znaků, které Pohoda dovoluje."
+These invoices would be missing from the file:,Tyto faktury by v souboru chyběly:
+"These invoices will not be in the file, enter them in Pohoda by hand if they belong there:","Tyto faktury v souboru nebudou; pokud do Pohody patří, zadejte je tam ručně:"
+"These invoices were cancelled. If Pohoda already has them from an earlier import, correct them there by hand, otherwise they will be booked twice:","Tyto faktury byly stornovány. Pokud je Pohoda už má z dřívějšího importu, opravte je tam ručně, jinak budou zaúčtované dvakrát:"
+"{0}, replaced by {1}","{0}, nahrazena fakturou {1}"
+Download the other invoices ({0}),Stáhnout ostatní faktury ({0})
+"An opening balance is not exported, Pohoda already has the original invoice.","Počáteční stav se nepřevádí, původní fakturu už Pohoda má."
+The invoice has no VAT period.,Faktura nemá období DPH.
+Items with different VAT rates cannot be exported to Pohoda yet.,Položky s různými sazbami DPH zatím nejde do Pohody převést.
+A debit note cannot be exported to Pohoda.,Vrubopis nejde do Pohody převést.
+Supply type '{0}' cannot be exported to Pohoda.,Typ plnění „{0}“ nejde do Pohody převést.
+"Supply type '{0}' has no VAT, but the invoice does.","Typ plnění „{0}“ je bez DPH, ale faktura DPH má."
+VAT {0} does not match the rate {1} % of the items.,DPH {0} neodpovídá sazbě {1} % položek.
+"Items, VAT and rounding do not add up to the invoice total {0}.","Položky, DPH a zaokrouhlení nedávají celkovou částku {0}."
+Item '{0}' has zero quantity.,Položka „{0}“ má nulové množství.
+{0} '{1}' is longer than the {2} characters Pohoda allows.,"{0} „{1}“ je delší než {2} znaků, které Pohoda dovoluje."

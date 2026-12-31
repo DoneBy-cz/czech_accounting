@@ -12,6 +12,8 @@ into a test accounting unit before the first real use, see [Trying the import](#
 1. In ERPNext fill in the *IČO* on the Company and on Czech customers.
 2. Open the report **Řádky přiznání DPH**, choose the company and the VAT period and click **Download issued invoices
    for Pohoda**. It needs the role Accounts User or Accounts Manager and read access to all invoices of the period.
+   If some invoices cannot be exported or were cancelled, a dialog lists them first, see
+   [What is left out](#what-is-left-out).
 3. In Pohoda back up the accounting unit and import the file: *Soubor / Datová komunikace / XML import/export*. In the
    wizard **turn on "Kontrola duplicity dávek"**.
 4. Read the import log: every invoice is either created or refused with a reason.
@@ -45,7 +47,9 @@ Importing the same or an overlapping file again must not create a second invoice
 
 `extId` is only a reference, Pohoda does not check it for duplicates. The import
 [only creates invoices](https://api.stormware.cz/pohoda/xml-import-podporovana-data/faktury/faktury): one cancelled or
-amended in ERPNext after the import must be corrected in Pohoda by hand.
+amended in ERPNext after the import must be corrected in Pohoda by hand. An amended invoice has a new number
+(`FV-2026-0001-1`), so no duplicity check recognises it and it would be booked twice. The dialog before the download
+therefore lists the cancelled invoices of the period and their replacements.
 
 ## What is in the file
 
@@ -54,13 +58,25 @@ amended in ERPNext after the import must be corrected in Pohoda by hand.
 - A credit note is `issuedCorrectiveTax` with negative quantities. It refers to the original invoice by its variable
   symbol in *Párový symbol* and by its number in the text. `correctiveDocument` is not used: according to the XSD Pohoda
   then copies the original and ignores the items in the file, so a partial credit note would be wrong.
-- Rounding to whole CZK is explicit, otherwise Pohoda applies the user's own settings.
+- Rounding is the invoice total minus net amounts and VAT, so it includes the haléř by which the ERPNext total may differ
+  after a discount on the grand total. A difference over 0.05 before rounding, or over 0.50 by rounding, is an error.
+- Rounding to whole CZK is explicit, otherwise Pohoda applies the user's own settings. Where no Pohoda mode surely gives
+  the ERPNext total (a haléř without rounding to whole CZK, a foreign currency, half a koruna of a credit note) the file
+  has an extra line *Zaokrouhlení* without VAT and with the code `UN`.
+- Control characters in texts are replaced by a space, XML does not allow them.
 - An invoice in a foreign currency has the amounts in that currency and the ERPNext rate. Pohoda computes CZK itself, so
   CZK amounts may differ from ERPNext by haléře.
 
-The export stops with a message naming the invoice, and no file is created, when an invoice cannot be converted:
-domestic reverse charge (needs the code of the supply per item), items with different VAT rates, a debit note, rounding
-in a foreign currency, a rate other than 21 % and 12 %, totals that do not add up, or an invoice without a VAT period.
+## What is left out
+
+Before the download a dialog lists every invoice that will not be in the file, with the reason. The rest is downloaded
+only after the user confirms the list; the server refuses a download without it. Enter the listed invoices in Pohoda by
+hand, except the opening balances:
+
+- domestic reverse charge (needs the code of the supply per item), items with different VAT rates, a debit note, a rate
+  other than 21 % and 12 %,
+- totals that do not add up, or an invoice without a VAT period,
+- opening balances (*Is Opening Entry*): receivables moved from Pohoda to ERPNext, which Pohoda already has.
 
 ## Trying the import
 
@@ -72,6 +88,8 @@ Check:
 2. Totals: 1 615.00 CZK, 33.73 CZK, -121.00 CZK, 1 000.00 EUR.
 3. The second import of the same file creates nothing.
 4. The EU supply is on line 20 of the VAT return.
+5. An invoice with the extra line *Zaokrouhlení* (not in the sample) has the right total and the line is not in the VAT
+   return.
 
 The official schemas are not in this repository: Stormware publishes them for download, but we found no licence that
 allows redistribution. The test `test_matches_official_schema` downloads them from

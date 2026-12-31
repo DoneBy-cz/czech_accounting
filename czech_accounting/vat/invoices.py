@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 
 import frappe
+from erpnext.stock.get_item_details import NOT_APPLICABLE_TAX
 from frappe import _
 from frappe.utils import cint, flt
 
@@ -56,12 +57,15 @@ def _fill_or_check_tax_rows(doc, direction: str):
 def check_tax_rows(doc, direction: str):
     """Effective tax rows and items must match the supply type: another row type, rate or an item
     rate override would post a different tax. Zero-rate rows (the "DPH 0 %" templates) post nothing
-    and are ignored."""
+    and are ignored. On a sales invoice the prices may include VAT and an item may have its own rate
+    (Item Tax Template); ``cz_vat_rate`` is then the rate of the items without one."""
+    sale = direction == rules.OUTPUT
+
     def key(account_number, add_deduct, charge_type, rate, included, category):
         return (account_number or "", add_deduct or "Add", charge_type, flt(rate), cint(included), category or "Total")
 
     actual = sorted(key(frappe.get_cached_value("Account", t.account_head, "account_number"), t.get("add_deduct_tax"),
-                        t.charge_type, t.rate, t.get("included_in_print_rate"), t.get("category"))
+                        t.charge_type, t.rate, 0 if sale else t.get("included_in_print_rate"), t.get("category"))
                     for t in doc.get("taxes") or [] if flt(t.rate) or flt(t.get("tax_amount")))
     expected = sorted(key(x["account_number"], x.get("add_deduct_tax"), x["charge_type"], x["rate"], 0, x.get("category"))
                       for x in _expected_rows(doc, direction))
@@ -70,11 +74,38 @@ def check_tax_rows(doc, direction: str):
                        "Clear them and they are filled in from the supply type."), title=_("VAT"))
     rates = {t.account_head: flt(t.rate) for t in doc.get("taxes") or []}
     for item in doc.get("items") or []:
+        own = json.loads(item.get("item_tax_rate") or "{}")
+        if sale and item.get("item_tax_template") and doc.cz_vat_supply_type in (rules.DOMESTIC, rules.OUT_OF_SCOPE):
+            _check_item_rate(doc, item, own, rates)
+            continue
         # ERPNext fills item_tax_rate with the tax rows' rates; another rate or account is an override.
-        override = {k: flt(v) for k, v in json.loads(item.get("item_tax_rate") or "{}").items() if rates.get(k) != flt(v)}
+        override = {k: flt(v) for k, v in own.items() if rates.get(k) != flt(v)}
         if item.get("item_tax_template") or override:
             frappe.throw(_("Row {0} overrides the VAT rate; the rate is set by the invoice's VAT supply type.").format(item.idx),
                          title=_("VAT"))
+
+
+def _check_item_rate(doc, item, own: dict, rates: dict):
+    """An item's own rate on a sales invoice: a valid VAT rate, or "not applicable" for what is not subject to VAT.
+
+    0 % is refused on a taxed invoice: there is no such Czech rate, and it does not say whether the item is exempt
+    (which line of the return) or not subject to VAT (no line)."""
+    output_vat = account(doc.company, OUTPUT_VAT_ACCOUNT)
+    taxed = rules.regime(rules.OUTPUT, doc.cz_vat_supply_type).taxed
+    for head, rate in own.items():
+        if head != output_vat:
+            if rates.get(head) != flt(rate):
+                frappe.throw(_("Row {0}: its Item Tax Template must use only the output VAT account {1}.").format(item.idx, output_vat),
+                             title=_("VAT"))
+        elif rate == NOT_APPLICABLE_TAX or not taxed and not flt(rate):
+            continue
+        elif not taxed:
+            frappe.throw(_("Row {0} has a VAT rate, but the invoice's VAT supply type has no VAT.").format(item.idx), title=_("VAT"))
+        elif not flt(rate):
+            frappe.throw(_("Row {0} has 0 % VAT on a taxed invoice. For an item not subject to VAT tick Not Applicable in its "
+                           "Item Tax Template; put an exempt supply on an invoice of its own.").format(item.idx), title=_("VAT"))
+        else:
+            apply_rule(rules.rate_key, rate)
 
 
 def _common(doc, direction: str) -> bool:

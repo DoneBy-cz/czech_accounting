@@ -69,6 +69,7 @@ def czech_account_number(iban):
 
 
 def item_vat_rate(item, tax):
-    """The item's own rate for the tax row (item tax template), otherwise the rate of the row, as '21' or '12,5'."""
-    own = json.loads(item.item_tax_rate or "{}")
-    return f"{float(own.get(tax.account_head, tax.rate)):g}".replace(".", ",")
+    """The item's own rate for the tax row (item tax template), otherwise the rate of the row, as '21 %' or '12,5 %';
+    '–' for an item the tax does not apply to."""
+    rate = json.loads(item.item_tax_rate or "{}").get(tax.account_head, tax.rate)
+    return "–" if rate == "N/A" else f"{float(rate):g}\xa0%".replace(".", ",")

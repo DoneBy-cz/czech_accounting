@@ -82,16 +82,15 @@ def control_statement_documents(company: str, period: str) -> list[dict]:
         doctype = "Purchase Invoice" if direction == INPUT else "Sales Invoice"
         party_doctype = PARTY[doctype].title()
         for d in rows:
-            line = report.document_line(direction, d, tax_table)
             party_tax_id = frappe.db.get_value(party_doctype, d[PARTY[doctype]], "tax_id") or d.get("tax_id")
             gross = d.base_grand_total
-            document = {**line, "gross": gross, "number": (d.get("bill_no") or "").strip() or d.name,
+            document = {"gross": gross, "number": (d.get("bill_no") or "").strip() or d.name,
                         "duzp": d.cz_duzp or d.posting_date, "party_tax_id": party_tax_id,
                         "reverse_charge_code": d.cz_reverse_charge_code, "is_return": bool(cint(d.is_return))}
             if document["is_return"] and d.return_against:
                 # A corrective document goes to the section of the original document (GFŘ guidance to DPHKH1).
                 document["limit_gross"] = frappe.db.get_value(doctype, d.return_against, "base_grand_total")
-            out.append(document)
+            out.extend({**line, **document} for line in report.document_lines(direction, d, tax_table))
     return out
 
 

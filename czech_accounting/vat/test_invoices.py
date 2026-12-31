@@ -10,6 +10,7 @@ import re
 from decimal import Decimal as D
 
 import frappe
+from erpnext.accounts.doctype.sales_invoice.sales_invoice import make_sales_return
 from frappe.tests import IntegrationTestCase
 
 from czech_accounting.testing import (
@@ -215,6 +216,138 @@ class TestPurchaseInvoices(CzechVATTestCase):
                              edit=lambda d: [d.append("taxes", r) for r in rows])
         self.assertEqual(gl("Purchase Invoice", p.name), amounts({"518": (1000, 0), "343.100": (210, 0), "343.200": (0, 210),
                                                                   "321": (0, 1000)}))
+
+
+class TestSalesWithSeveralRates(CzechVATTestCase):
+    """Items with their own rate (Item Tax Template) on one invoice: a course at 21 %, a book at 12 % and a gift voucher,
+    which is not subject to VAT (§ 15b of the VAT Act)."""
+
+    ROWS = (("Kurz", 1, 1210, 21), ("Kniha", 1, 1120, 12), ("Poukaz", 1, 500, "N/A"))
+
+    def item_tax(self, rate, number="343.200"):
+        title = f"DPH {rate} {number} {self.tag}"
+        name = frappe.db.get_value("Item Tax Template", {"title": title, "company": self.company}, "name")
+        tax = {"not_applicable": 1} if rate == "N/A" else {"tax_rate": rate}
+        return name or frappe.get_doc({"doctype": "Item Tax Template", "title": title, "company": self.company, "taxes": [
+            {"tax_type": account(self.company, number), **tax}]}).insert(ignore_permissions=True).name
+
+    def shop_invoice(self, rows=ROWS, supply_type="Domestic", included=1, tax_id=None, date="2026-11-10", **extra):
+        """``rows``: (name, quantity, price, rate); without a rate the item has no template."""
+        taxes = [{"charge_type": "On Net Total", "account_head": account(self.company, "343.200"), "rate": 21, "description": "DPH",
+                  "included_in_print_rate": included}] if supply_type == "Domestic" else []
+        items = [{"item_name": name, "description": name, "qty": qty, "rate": price, "uom": "Nos",
+                  "income_account": account(self.company, "602"), "item_tax_template": self.item_tax(rate) if rate is not None else None}
+                 for name, qty, price, rate in rows]
+        return sales_invoice(self.company, customer(f"Zákazník {tax_id or ''} {self.tag}", tax_id=tax_id), date, 0, supply_type,
+                             **{"disable_rounded_total": 1, "taxes": taxes, "items": items, **extra})
+
+    def test_prices_with_vat_and_credit_notes(self):
+        invoice = self.shop_invoice()
+        self.assertEqual(gl("Sales Invoice", invoice.name), amounts({"311": (2830, 0), "602": (0, 2500), "343.200": (0, 330)}))
+        self.assertEqual(lines_of(self.company, invoice.name), {1: (D(1000), D(210)), 2: (D(1000), D(120))})
+        full = make_sales_return(invoice.name)
+        full.update({"posting_date": "2026-11-12", "set_posting_time": 1, "cz_duzp": "2026-11-12"})
+        full.submit()
+        self.assertEqual(lines_of(self.company, full.name), {1: (D(-1000), D(-210)), 2: (D(-1000), D(-120))})
+        partial = self.shop_invoice([("Kniha", -1, 560, 12)], is_return=1, return_against=self.shop_invoice().name)
+        self.assertEqual(lines_of(self.company, partial.name), {2: (D(-500), D(-60))})
+
+    def test_item_without_its_own_rate_has_the_rate_of_the_invoice(self):
+        invoice = self.shop_invoice([("Kurz", 1, 1000, None), ("Kniha", 1, 1000, 12)], included=0)
+        self.assertEqual(lines_of(self.company, invoice.name), {1: (D(1000), D(210)), 2: (D(1000), D(120))})
+
+    def test_discounts(self):
+        on_total = self.shop_invoice(discount_amount=283, apply_discount_on="Grand Total")
+        self.assertEqual(lines_of(self.company, on_total.name), {1: (D(900), D(189)), 2: (D(900), D(108))})
+        on_net = self.shop_invoice(included=0, discount_amount=283, apply_discount_on="Net Total")
+        self.assertEqual(lines_of(self.company, on_net.name), {1: (D(1089), D("228.69")), 2: (D(1008), D("120.96"))})
+        invoice = self.shop_invoice()
+        items = [d.as_dict(no_default_fields=True) for d in invoice.items]
+        items[0].update(price_list_rate=1210, discount_percentage=50, rate=605)
+        on_row = self.shop_invoice(items=items)
+        self.assertEqual(lines_of(self.company, on_row.name), {1: (D(500), D(105)), 2: (D(1000), D(120))})
+
+    def test_hellers_match_the_ledger(self):
+        rows = [("A", 3, D("33.33"), 21), ("B", 7, D("19.99"), 12), ("C", 1, D("0.05"), 12), ("D", 1, D("100.01"), 21), ("E", 2, D("49.95"), "N/A")]
+        invoice = self.shop_invoice(rows, discount_amount=33.37, apply_discount_on="Grand Total")
+        lines, ledger = lines_of(self.company, invoice.name), gl("Sales Invoice", invoice.name)
+        self.assertEqual(sum(tax for _, tax in lines.values()), ledger["343.200"][1])
+        voucher = sum(D(str(i.base_net_amount)) for i in invoice.items if i.item_name == "E")
+        self.assertEqual(sum(base for base, _ in lines.values()) + voucher, ledger["602"][1])
+        for line, rate in ((1, D("0.21")), (2, D("0.12"))):
+            self.assertLessEqual(abs(lines[line][0] * rate - lines[line][1]), D("0.01"))
+
+    def test_foreign_currency_is_reported_in_czk(self):
+        buyer = customer(f"EUR {self.tag}", "EUR", self.company)
+        rows = [{"item_name": n, "description": n, "qty": 1, "rate": p, "uom": "Nos", "income_account": account(self.company, "602"),
+                 "item_tax_template": self.item_tax(r)} for n, p, r in (("Kurz", 121, 21), ("Kniha", 112, 12), ("Poukaz", 50, "N/A"))]
+        taxes = [{"charge_type": "On Net Total", "account_head": account(self.company, "343.200"), "rate": 21, "description": "DPH",
+                  "included_in_print_rate": 1}]
+        invoice = sales_invoice(self.company, buyer, "2026-11-10", 0, "Domestic", currency="EUR", conversion_rate=25, items=rows,
+                                taxes=taxes)
+        self.assertEqual(lines_of(self.company, invoice.name), {1: (D(2500), D(525)), 2: (D(2500), D(300))})
+
+    def test_control_statement(self):
+        from czech_accounting.vat import epo, filing
+
+        def sections():
+            return epo.classify_control_statement(filing.control_statement_documents(self.company, "2026-12"))
+
+        both = {"zakl_dane1": D(1000), "dan1": D(210), "zakl_dane2": D(1000), "dan2": D(120)}
+        self.shop_invoice(date="2026-12-10")
+        self.assertEqual(({k: v for k, v in sections()["A5"].items() if v}, sections()["A4"]), (both, []))
+        # The 10 000 CZK limit counts the whole document, also what is not subject to VAT; only the taxed part is reported.
+        payer = {"tax_id": "CZ12345678", "date": "2026-12-11"}
+        invoice = self.shop_invoice([*self.ROWS[:2], ("Poukaz", 1, 9000, "N/A")], **payer)
+        self.shop_invoice([("Kniha", -1, 560, 12)], is_return=1, return_against=invoice.name, **payer)
+        full, credit = sections()["A4"]
+        self.assertEqual({k: full.get(k) for k in both}, both)
+        self.assertEqual({k: v for k, v in credit.items() if k in both and v}, {"zakl_dane2": D(-500), "dan2": D(-60)})
+
+    def test_voucher_alone_is_out_of_scope(self):
+        for rate in ("N/A", 0):
+            invoice = self.shop_invoice([("Poukaz", 1, 500, rate)], "Out of scope")
+            self.assertEqual((gl("Sales Invoice", invoice.name), lines_of(self.company, invoice.name)),
+                             (amounts({"311": (500, 0), "602": (0, 500)}), {}))
+
+    def test_wrong_rates_are_refused(self):
+        for rate, message in ((0, "has 0 % VAT"), (15, "is not valid"), (12.5, "is not valid")):
+            self.assertRejected(lambda: self.shop_invoice([("Kurz", 1, 1210, 21), ("X", 1, 100, rate)]), message)
+        self.assertRejected(lambda: self.shop_invoice([("Kurz", 1, 1000, 21)], "Out of scope"), "has no VAT")
+        self.assertRejected(lambda: self.shop_invoice([("Kurz", 1, 1000, 0)], "Export (third country)"), "overrides the VAT rate")
+        item = {"item_name": "X", "description": "X", "qty": 1, "rate": 100, "uom": "Nos", "income_account": account(self.company, "602"),
+                "item_tax_template": self.item_tax(12, "343.100")}
+        self.assertRejected(lambda: self.shop_invoice(items=[item]), "only the output VAT account")
+
+    def test_received_invoice_still_has_one_rate_and_prices_without_vat(self):
+        def included(doc):
+            doc.append("taxes", {"charge_type": "On Net Total", "account_head": account(self.company, "343.100"), "rate": 21,
+                                 "description": "DPH", "category": "Total", "add_deduct_tax": "Add", "included_in_print_rate": 1})
+
+        def not_applicable(doc):
+            doc.items[0].item_tax_template = self.item_tax("N/A", "343.100")
+
+        for suffix, edit, message in (("I1", included, "do not match"), ("I2", not_applicable, "overrides the VAT rate")):
+            self.assertRejected(lambda: purchase_invoice(self.company, self.cz, self.no(suffix), "2026-11-05", 100, "Domestic",
+                                                         received="2026-11-05", edit=edit), message)
+
+    def test_documents_with_one_rate_are_reported_as_before(self):
+        buyer = customer(f"Jedna sazba {self.tag}")
+        invoice = sales_invoice(self.company, buyer, "2026-08-05", D("999.99"), "Domestic")
+        sales_invoice(self.company, buyer, "2026-08-06", D("333.33"), "Domestic", rate=12, discount_amount=10, apply_discount_on="Grand Total")
+        sales_invoice(self.company, buyer, "2026-08-07", 700, "Export (third country)")
+        sales_invoice(self.company, buyer, "2026-08-08", 800, "Out of scope")
+        sales_invoice(self.company, buyer, "2026-08-09", 900, "Exempt without credit (§ 51)")
+        sales_invoice(self.company, buyer, "2026-08-10", 0, "Domestic", is_return=1, return_against=invoice.name,
+                      items=[{"item_name": "Služba", "description": "Služba", "qty": -1, "rate": D("99.99"), "uom": "Nos",
+                              "income_account": account(self.company, "602")}])
+        purchase_invoice(self.company, self.cz, self.no("ONE"), "2026-08-05", 500, "Domestic", received="2026-08-05")
+        before = [report.document_line(direction, d, table) for direction, table, rows in report.invoices(self.company, "2026-08")
+                  for d in rows]
+        self.assertEqual((len(before), report.documents(self.company, "2026-08")), (7, before))
+        self.assertEqual(period_lines(self.company, "2026-08")[0],
+                         {1: (D("900.00"), D("189.00")), 2: (D("324.40"), D("38.93")), 22: (D(700), D(0)), 40: (D(500), D(105)),
+                          50: (D(900), D(0))})
 
 
 class TestSalesInvoices(CzechVATTestCase):

@@ -48,7 +48,11 @@ async function download_for_pohoda(company, period) {
 	const { count, skipped, cancelled } = message;
 	const numbers = (rows) => JSON.stringify(rows.map((row) => row.invoice));
 	const args = { company, period, confirmed: numbers(skipped), cancelled: numbers(cancelled) };
-	const download = () => open_url_post(`/api/method/${method}.download`, args);
+	const download = async () => {
+		// An invoice may have changed since the list was made. A refused call shows the reason and keeps the report open.
+		await frappe.call({ method: `${method}.verify`, args, freeze: true });
+		open_url_post(`/api/method/${method}.download`, args);
+	};
 	if (!skipped.length && !cancelled.length) return download();
 
 	const list = (rows) => `<ul>${rows.map((row) => `<li>${frappe.utils.escape_html(row)}</li>`).join("")}</ul>`;

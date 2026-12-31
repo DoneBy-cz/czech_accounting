@@ -50,8 +50,9 @@ Importing the same or an overlapping file again must not create a second invoice
 [only creates invoices](https://api.stormware.cz/pohoda/xml-import-podporovana-data/faktury/faktury): one cancelled or
 amended in ERPNext after the import must be corrected in Pohoda by hand. An amended invoice has a new number
 (`FV-2026-0001-1`), so no duplicity check recognises it and it would be booked twice. The dialog before the download
-therefore lists the cancelled invoices of the period and every earlier version of an exported invoice, also from other
-periods. An invoice cancelled while the dialog is open stops the download until the user sees it in the list.
+therefore lists the cancelled invoices of the period and every earlier version of its invoices, also from other periods
+and also when the new version cannot be exported and is entered by hand. An invoice cancelled while the dialog is open
+stops the download until the user sees it in the list.
 
 ## What is in the file
 

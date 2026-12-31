@@ -101,12 +101,15 @@ def _convert(company: str, period: str) -> tuple[list, dict[str, str]]:
     return items, skipped
 
 
-def _cancelled(company: str, period: str, exported: list[str]) -> list[dict]:
-    """Cancelled invoices of the period and all those an exported one replaced, back to the first of the chain. Pohoda may
-    already have any of them from an earlier import and does not recognise the replacement, because it has another number."""
+def _cancelled(company: str, period: str, invoices: list[str]) -> list[dict]:
+    """Cancelled invoices of the period and all those replaced by one of ``invoices``, back to the first of the chain.
+    Pohoda may already have any of them from an earlier import and does not recognise the replacement, because it has
+    another number. ``invoices`` are also the ones left out of the file: the user enters them in Pohoda by hand. Not
+    opening balances, those are not entered there."""
     names = {d.name for d in report.read_all("Sales Invoice", {
         "company": company, "docstatus": 2, "cz_vat_period": period, "is_opening": ["!=", "Yes"]}, ["name"])}
-    level = exported + list(names)
+    level = list(names) + frappe.get_all("Sales Invoice", pluck="name", filters={
+        "name": ["in", invoices], "is_opening": ["!=", "Yes"]})
     while level:
         level = frappe.get_all("Sales Invoice", pluck="amended_from", filters={
             "name": ["in", level], "amended_from": ["is", "set"]})
@@ -144,7 +147,7 @@ def pohoda_xml(company: str, period: str, confirmed=(), cancelled=()) -> tuple[s
     if unconfirmed:
         frappe.throw(_("These invoices would be missing from the file:") + "<br>"
                      + "<br>".join(map(frappe.utils.escape_html, unconfirmed)), title=_("Pohoda export"))
-    unannounced = [row["invoice"] for row in _cancelled(company, period, [item.get("id") for item in items])
+    unannounced = [row["invoice"] for row in _cancelled(company, period, [item.get("id") for item in items] + list(skipped))
                    if row["invoice"] not in cancelled]
     if unannounced:
         frappe.throw(_("These invoices are cancelled; start the download again from the report to see what to do with them:")
@@ -160,7 +163,15 @@ def check(company: str, period: str) -> dict:
     items, skipped = _convert(company, period)
     _company_ico(company)
     return {"count": len(items), "skipped": [{"invoice": name, "reason": reason} for name, reason in skipped.items()],
-            "cancelled": _cancelled(company, period, [item.get("id") for item in items])}
+            "cancelled": _cancelled(company, period, [item.get("id") for item in items] + list(skipped))}
+
+
+@frappe.whitelist()
+def verify(company: str, period: str, confirmed: Any = "[]", cancelled: Any = "[]"):
+    """Raises the error ``download`` would. The report calls it first, because the browser replaces the page with the
+    response of a refused download."""
+    frappe.only_for(FILING_ROLES)
+    pohoda_xml(company, period, _invoice_numbers(confirmed), _invoice_numbers(cancelled))
 
 
 @frappe.whitelist()

@@ -163,8 +163,8 @@ class TestPohodaExport(IntegrationTestCase):
         doc.submit()
         self.assertEqual(self.exported(doc)[0], ["100.00"])
 
-    def test_opening_balance_is_left_out_with_a_notice(self):
-        doc = self.september(1000, submit=False)
+    def opening_balance(self, **values):
+        doc = self.september(1000, submit=False, **values)
         doc.is_opening, doc.cz_vat_supply_type, doc.taxes = "Yes", "Out of scope", []
         doc.items[0].income_account = frappe.db.get_value("Account", {"company": self.company, "account_type": "Temporary"})\
             or account(self.company, "701")
@@ -172,6 +172,10 @@ class TestPohodaExport(IntegrationTestCase):
         doc.submit()
         doc.reload()
         self.assertEqual(doc.is_opening, "Yes")
+        return doc
+
+    def test_opening_balance_is_left_out_with_a_notice(self):
+        doc = self.opening_balance()
         result = export.check(self.company, "2026-09")
         self.assertEqual((result["count"], [row["invoice"] for row in result["skipped"]]), (0, [doc.name]))
         self.assertIn("opening", result["skipped"][0]["reason"])
@@ -213,6 +217,32 @@ class TestPohodaExport(IntegrationTestCase):
         self.assertEqual(export.check(self.company, "2026-09"), {"count": 1, "skipped": [], "cancelled": [
             {"invoice": a, "replaced_by": c}, {"invoice": b, "replaced_by": c}]})
 
+    def cancelled_in_august(self, doc):
+        doc.reload()
+        doc.cancel()
+        frappe.db.set_value("Sales Invoice", doc.name, "cz_vat_period", "2026-08")
+        return doc.name
+
+    def test_replacement_that_cannot_be_exported(self):
+        # Pohoda may have the August invoice; its replacement is entered there by hand and both would be booked.
+        first = self.cancelled_in_august(self.september(100))
+        amended = sales_invoice(self.company, self.standard.customer, "2026-09-06", 100, "Reverse charge (§ 92)",
+                                cz_reverse_charge_code="4", amended_from=first)
+        self.september(200)
+        result = export.check(self.company, "2026-09")
+        self.assertEqual((result["count"], [row["invoice"] for row in result["skipped"]]), (1, [amended.name]))
+        self.assertEqual(result["cancelled"], [{"invoice": first, "replaced_by": amended.name}])
+        with self.assertRaisesRegex(frappe.ValidationError, f"cancelled.*{first}"):
+            export.pohoda_xml(self.company, "2026-09", [amended.name])
+        self.assertTrue(export.pohoda_xml(self.company, "2026-09", [amended.name], [first])[1])
+
+    def test_amended_opening_balance_is_not_announced(self):
+        # Pohoda has the original invoice and no version of the opening balance, so there is nothing to correct in it.
+        first = self.cancelled_in_august(self.opening_balance())
+        amended = self.opening_balance(amended_from=first)
+        result = export.check(self.company, "2026-09")
+        self.assertEqual(([row["invoice"] for row in result["skipped"]], result["cancelled"]), ([amended.name], []))
+
     def test_invoice_cancelled_after_the_list_was_shown(self):
         doc = self.september(100)
         self.september(200)
@@ -220,8 +250,9 @@ class TestPohodaExport(IntegrationTestCase):
         self.assertEqual((shown["count"], shown["cancelled"]), (2, []))
         doc.reload()
         doc.cancel()
-        with self.assertRaisesRegex(frappe.ValidationError, doc.name):
-            export.download(self.company, "2026-09", "[]", "[]")
+        for method in (export.verify, export.download):
+            with self.assertRaisesRegex(frappe.ValidationError, doc.name):
+                method(self.company, "2026-09", "[]", "[]")
         # Shown again and confirmed.
         self.assertEqual([row["invoice"] for row in export.check(self.company, "2026-09")["cancelled"]], [doc.name])
         self.assertTrue(export.pohoda_xml(self.company, "2026-09", [], [doc.name])[1])
@@ -243,7 +274,7 @@ class TestPohodaExport(IntegrationTestCase):
         frappe.permissions.add_user_permission("Customer", own.customer, email, ignore_permissions=True)
         frappe.set_user(email)
         try:
-            for method in (export.check, export.download):
+            for method in (export.check, export.verify, export.download):
                 with self.assertRaises(frappe.PermissionError) as ctx:
                     method(self.company, "2026-09")
                 self.assertNotIn(other.name, str(ctx.exception))
@@ -269,7 +300,7 @@ class TestPohodaExport(IntegrationTestCase):
                     self.assertEqual(frappe.response.type, "download")
                     self.assertTrue(frappe.response.filecontent.startswith(b"<?xml"))
                 else:
-                    for method in (export.check, export.download):
+                    for method in (export.check, export.verify, export.download):
                         with self.assertRaises(frappe.PermissionError):
                             method(self.company, PERIOD)
             finally:

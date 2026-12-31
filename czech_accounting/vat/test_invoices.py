@@ -246,6 +246,7 @@ class TestSalesWithSeveralRates(CzechVATTestCase):
         self.assertEqual(gl("Sales Invoice", invoice.name), amounts({"311": (2830, 0), "602": (0, 2500), "343.200": (0, 330)}))
         self.assertEqual(lines_of(self.company, invoice.name), {1: (D(1000), D(210)), 2: (D(1000), D(120))})
         full = make_sales_return(invoice.name)
+        full.remarks = "Vrácení zboží"
         full.update({"posting_date": "2026-11-12", "set_posting_time": 1, "cz_duzp": "2026-11-12"})
         full.submit()
         self.assertEqual(lines_of(self.company, full.name), {1: (D(-1000), D(-210)), 2: (D(-1000), D(-120))})
@@ -388,6 +389,7 @@ class TestSalesWithSeveralRates(CzechVATTestCase):
         self.assertEqual(left, {1: (D(1800), D(378)), 2: (D(1800), D(216))})
         for _ in range(2):
             credit = make_sales_return(invoice.name)
+            credit.remarks = "Vrácení zboží"
             for item in credit.items:
                 item.qty = item.stock_qty = -1
             credit.submit()

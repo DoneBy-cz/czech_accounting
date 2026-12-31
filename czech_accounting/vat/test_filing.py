@@ -66,6 +66,7 @@ class TestFiling(IntegrationTestCase):
         credit_note = make_sales_return(cls.big.name)
         credit_note.posting_date = credit_note.due_date = credit_note.cz_duzp = "2026-11-20"
         credit_note.set_posting_time = 1
+        credit_note.remarks = "Sleva z ceny"
         credit_note.items[0].qty, credit_note.items[0].rate = -1, 5000
         credit_note.insert()
         credit_note.submit()

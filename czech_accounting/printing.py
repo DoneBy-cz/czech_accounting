@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 
 from czech_accounting.qr_payment import company_iban, normalize_iban
+from czech_accounting.vat.rules import OUT_OF_SCOPE
 
 FONTS = Path(__file__).parent / "fonts"  # Montserrat, subset to the Latin script (licence in fonts/OFL.txt)
 
@@ -72,4 +73,54 @@ def item_vat_rate(item, tax):
     """The item's own rate for the tax row (item tax template), otherwise the rate of the row, as '21 %' or '12,5 %';
     '–' for an item the tax does not apply to."""
     rate = json.loads(item.item_tax_rate or "{}").get(tax.account_head, tax.rate)
-    return "–" if rate == "N/A" else f"{float(rate):g}\xa0%".replace(".", ",")
+    return "–" if rate == "N/A" else rate_text(rate)
+
+
+def rate_text(rate):
+    return f"{float(rate):g}\xa0%".replace(".", ",")
+
+
+def vat_breakdown(doc):
+    """Base and VAT per rate in company currency (§ 29 (1) j-l of the VAT Act), unless all items have the rate of the tax row."""
+    base, vat, taxed = {}, {}, set()
+    for row in doc.item_wise_tax_details:
+        if row.rate:
+            base[row.rate] = base.get(row.rate, 0) + row.taxable_amount
+            vat[row.rate] = vat.get(row.rate, 0) + row.amount
+            taxed.add(row.item_row)
+    lines = [{"label": rate_text(rate), "base": base[rate], "vat": vat[rate]} for rate in sorted(base, reverse=True)]
+    untaxed = [item.base_net_amount for item in doc.items if item.name not in taxed]
+    if lines and untaxed:
+        lines.append({"label": "Nepodléhá DPH", "base": sum(untaxed), "vat": None})
+    return [] if len(lines) == 1 and set(base) <= {tax.rate for tax in doc.taxes} else lines
+
+
+def total_rounding(doc):
+    """What rounding adds to the printed base and VAT to make the total: the Rounding Adjustment and, for prices including VAT, the
+    haléř ERPNext adds to Grand Total and posts to the round-off account. ERPNext does so up to 5 units of the last decimal place
+    (adjust_grand_total_for_inclusive_tax); a bigger difference is not rounding, so it is left out and the total visibly does not add up."""
+    places = doc.precision("grand_total")
+    haler = round(doc.grand_total - doc.net_total - sum(tax.tax_amount_after_discount_amount for tax in doc.taxes), places)
+    if abs(haler) > 5 / 10**places:
+        haler = 0
+    return round(haler + (doc.rounding_adjustment if doc.rounded_total else 0), places)
+
+
+def is_tax_document(doc):
+    """False for an invoice whose items are all outside VAT (sale of vouchers); it has no base, VAT or date of taxable supply."""
+    return doc.get("cz_vat_supply_type") != OUT_OF_SCOPE and any(
+        "N/A" not in json.loads(item.item_tax_rate or "{}").values() for item in doc.items)
+
+
+def correction_reason(doc):
+    """Remarks of a credit note (§ 45 (1) g of the VAT Act), '' for a text ERPNext puts into empty Remarks by itself."""
+    import frappe
+    from frappe import _
+
+    remarks = (doc.remarks or "").strip()
+    for lang in {"en", "cs", frappe.local.lang}:
+        order = re.escape(_("Against Customer Order {0}", lang).format(doc.po_no))
+        dated = re.escape(_("dated {0}", lang)).replace(r"\{0\}", r"[\d\W]+")
+        if remarks in ("No Remarks", _("No Remarks", lang)) or doc.po_no and re.fullmatch(f"{order}( {dated})?", remarks):
+            return ""
+    return remarks

@@ -492,6 +492,7 @@ class TestDatesOfCopiedInvoices(CzechVATTestCase):
         note = make_sales_return(self.sales_original().name)
         self.assertFalse(note.cz_duzp)
         note.posting_date, note.set_posting_time = "2026-11-20", 1
+        note.remarks = "Vrácení zboží"
         note.insert()
         note.submit()
         self.assertEqual(self.dates(note), ("2026-11-20", "", "2026-11"))

@@ -4,6 +4,8 @@
 import re
 
 import frappe
+from erpnext.accounts.doctype.sales_invoice.sales_invoice import make_sales_return
+from frappe import _
 from frappe.tests import IntegrationTestCase
 
 from czech_accounting.testing import account, customer, new_czech_company, sales_invoice
@@ -92,10 +94,71 @@ class TestCzechTaxInvoicePrint(IntegrationTestCase):
         for expected in ("Dobropis · opravný daňový doklad", f"Oprava dokladu č. {invoice.name}", "Důvod opravy: Vrácení", "Celkem s DPH"):
             self.assertIn(expected, text)
         self.assertNotIn("K úhradě", text)
-        # ERPNext fills empty Remarks with the order number, which is no reason.
-        ordered = sales_invoice(self.company, self.customer, "2026-12-19", 0, "Domestic", po_no="OBJ-1", **credit)
-        self.assertIn("OBJ-1", ordered.remarks)
-        self.assertNotIn("Důvod opravy", self.print_html(ordered))
+
+    def test_credit_note_needs_a_reason(self):
+        from czech_accounting.printing import correction_reason
+
+        invoice = self.several_rates(remarks="Děkujeme za nákup")
+        credit = {"is_return": 1, "return_against": invoice.name}
+        # ERPNext fills empty Remarks with the order number, which is no reason; neither is the text of its older versions.
+        for extra in ({}, {"remarks": " "}, {"remarks": "No Remarks"}, {"po_no": "OBJ-1"}, {"po_no": "OBJ-1", "po_date": "2026-12-01"}):
+            with self.assertRaises(frappe.ValidationError) as error:
+                self.several_rates(-1, **credit, **{"remarks": None, **extra})
+            self.assertIn("Remarks", str(error.exception))
+            frappe.clear_messages()
+        # The way of the REST API: one POST of the document made by ERPNext, already submitted. A draft may still lack the reason.
+        returned = make_sales_return(invoice.name)
+        self.assertFalse(returned.remarks)
+        payload = {**returned.as_dict(), "docstatus": 1}
+        with self.assertRaises(frappe.ValidationError):
+            frappe.get_doc(payload).insert()
+        returned.insert()
+        self.assertEqual(frappe.get_doc({**payload, "remarks": "Vrácení zboží"}).insert().docstatus, 1)
+        for remarks in ("Vrácení zboží", "Against Customer Order OBJ-1: vráceno", "Against Customer Order OBJ-12"):
+            self.assertEqual(correction_reason(frappe._dict(po_no="OBJ-1", po_date=None, remarks=remarks)), remarks)
+        for lang, date in (("en", "01-12-2026"), ("cs", "01.12.2026")):
+            remarks = " ".join((_("Against Customer Order {0}", lang).format("OBJ-1"), _("dated {0}", lang).format(date)))
+            self.assertEqual(correction_reason(frappe._dict(po_no="OBJ-1", po_date="2026-12-01", remarks=remarks)), "")
+        # A credit note submitted earlier without a reason can still be printed and cancelled.
+        old = self.several_rates(-1, ("Kniha",), **credit)
+        old.db_set("remarks", "Against Customer Order OBJ-1")
+        old.db_set("po_no", "OBJ-1")
+        self.assertNotIn("Důvod opravy", self.print_html(old))
+        old.reload()
+        old.cancel()
+
+    def test_document_without_vat_is_no_tax_document(self):
+        invoice = self.several_rates(only=("Poukaz",))
+        credit = self.several_rates(-1, ("Poukaz",), is_return=1, return_against=invoice.name, remarks=None)
+        out_of_scope = sales_invoice(self.company, self.customer, "2026-12-18", 500, "Out of scope")
+        for document, title in ((invoice, "Faktura"), (credit, "Dobropis"), (out_of_scope, "Faktura")):
+            text = self.print_html(document)
+            self.assertIn(f"{title} {document.name}", text)
+            for wrong in ("daňový doklad", "DPH", "Základ daně", "21 %", "zdanitelného"):
+                self.assertNotIn(wrong, text.replace("\xa0", " "))
+        self.assertIn("Faktura · daňový doklad", self.print_html(self.several_rates(only=("Kniha", "Poukaz"))))
+
+    def test_required_particulars_with_czech_number_format(self):
+        def address(title, city, **link):
+            return frappe.get_doc({"doctype": "Address", "address_title": f"{title} {self.company}", "address_type": "Billing", "city": city,
+                                   "address_line1": "Zkušební 1", "pincode": "110 00", "country": "Czech Republic", "links": [link],
+                                   "is_your_company_address": int(link["link_doctype"] == "Company")}).insert().name
+
+        buyer = customer(f"Odběratel {self.company}", tax_id="CZ12345679")
+        frappe.db.set_value("Currency", "CZK", "symbol_on_right", 1)
+        frappe.db.set_value("Company", self.company, "tax_id", "CZ25596641")
+        self.addCleanup(frappe.clear_cache)
+        self.addCleanup(setattr, frappe.local, "user_date_format", None)
+        invoice = sales_invoice(self.company, buyer, "2026-12-18", 12345.6, "Domestic", disable_rounded_total=1,
+                                company_address=address("Sídlo", "Brno", link_doctype="Company", link_name=self.company),
+                                customer_address=address("Odběratel", "Plzeň", link_doctype="Customer", link_name=buyer))
+        with self.change_settings("System Settings", {"number_format": "# ###,##", "date_format": "dd.mm.yyyy"}):
+            frappe.clear_cache()
+            frappe.local.user_date_format = None
+            text = self.print_html(invoice).replace("\xa0", " ")
+        self.assertRegex(text, rf"Dodavatel {self.company} Zkušební 1.* Brno.* DIČ CZ25596641 Odběratel {buyer} Zkušební 1.* Plzeň.* DIČ CZ12345679")
+        for expected in ("Datum vystavení 18.12.2026", "Základ daně 12 345,60 Kč", "2 592,58 Kč", "K úhradě 14 938,18 Kč"):
+            self.assertIn(expected, text)
 
     def test_amount_due_is_in_the_invoice_currency(self):
         from czech_accounting.qr_payment import invoice_amount_due

@@ -135,6 +135,8 @@ def purchase_invoice(company, supplier_, bill_no, bill_date, amount, supply_type
 def sales_invoice(company, customer_, posting_date, amount, supply_type, rate=21, currency="CZK", conversion_rate=1,
                   duzp=None, period=None, submit=True, **extra):
     debit_to = (party_currency_account(company, "Customer", currency) if currency != "CZK" else account(company, "311"))
+    if extra.get("is_return"):
+        extra.setdefault("remarks", "Vrácení zboží")
     doc = frappe.get_doc({
         "doctype": "Sales Invoice", "company": company, "customer": customer_, "posting_date": posting_date, "set_posting_time": 1,
         "due_date": posting_date, "currency": currency, "conversion_rate": conversion_rate, "cz_vat_supply_type": supply_type,

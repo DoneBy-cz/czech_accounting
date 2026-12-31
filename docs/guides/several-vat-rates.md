@@ -39,6 +39,9 @@ It is not "the rate of the document": the return reads the rate of each item.
   keep their rate. Each credited item must have the rate of the original item; a row without the link (`sales_invoice_item`)
   must have a rate that is on the original invoice. If the original rate itself was wrong, credit the item at that rate and
   issue a new invoice.
+- **Remarks** (`remarks`) must state the reason for the correction (§ 45 (1) g of the VAT Act); without it the credit note cannot
+  be submitted. The order number ERPNext puts into empty Remarks is not a reason. A credit note with nothing but items outside
+  VAT is no tax document and needs none. Credit notes submitted earlier are not affected.
 - **Price reduction without returning goods, prices including VAT:** quantity **-1** and the reduction as the rate (112 CZK at
   12 % gives a base of 100 and VAT of 12). ERPNext also offers quantity 0, but does not take the VAT out of the price of such a
   row and would post 112 + 13.44, so it is refused. With prices excluding VAT quantity 0 works.
@@ -46,6 +49,15 @@ It is not "the rate of the document": the return reads the rate of each item.
   each credit note. A credit note made from an invoice with a discount *amount* takes over the whole amount, so a partial one
   needs its share entered: by the net amounts of the items for a discount on Net Total, by the amounts including VAT for a
   discount on Grand Total. A share by the listed prices leaves a remainder, because the VAT rates differ.
+
+## Printing
+
+- *Czech Tax Invoice* prints the base and VAT of each rate. An invoice with nothing but items outside VAT (vouchers, or the
+  supply type *Out of scope*) prints as *Faktura* or *Dobropis*, not as a tax document, without the base, VAT and DUZP.
+- The seats of both parties come from *Company Address* and *Customer Address* on the invoice; over the API fill in
+  `company_address` and `customer_address`, otherwise they may be missing (§ 29 (1) a, c of the VAT Act).
+- Amounts and dates follow the site. For `12 345,60 Kč` and `18.12.2026` set Number Format `# ###,##` and Date Format
+  `dd.mm.yyyy` in System Settings and *Show Currency Symbol on Right Side* on the Currency CZK.
 
 ## What is refused
 

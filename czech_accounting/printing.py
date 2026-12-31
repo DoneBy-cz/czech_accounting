@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 
 from czech_accounting.qr_payment import company_iban, normalize_iban
+from czech_accounting.vat.rules import OUT_OF_SCOPE
 
 FONTS = Path(__file__).parent / "fonts"  # Montserrat, subset to the Latin script (licence in fonts/OFL.txt)
 
@@ -94,11 +95,21 @@ def vat_breakdown(doc):
     return [] if len(lines) == 1 and set(base) <= {tax.rate for tax in doc.taxes} else lines
 
 
+def is_tax_document(doc):
+    """False for an invoice whose items are all outside VAT (sale of vouchers); it has no base, VAT or date of taxable supply."""
+    return doc.get("cz_vat_supply_type") != OUT_OF_SCOPE and any(
+        "N/A" not in json.loads(item.item_tax_rate or "{}").values() for item in doc.items)
+
+
 def correction_reason(doc):
-    """Remarks of a credit note (§ 45 (1) g of the VAT Act), without the order number ERPNext puts into empty Remarks."""
+    """Remarks of a credit note (§ 45 (1) g of the VAT Act), '' for a text ERPNext puts into empty Remarks by itself."""
+    import frappe
     from frappe import _
 
-    order = "Against Customer Order {0}"
-    if doc.po_no and (doc.remarks or "").startswith(tuple(_(order, lang).format(doc.po_no) for lang in ("en", "cs"))):
-        return ""
-    return doc.remarks or ""
+    remarks = (doc.remarks or "").strip()
+    for lang in {"en", "cs", frappe.local.lang}:
+        order = re.escape(_("Against Customer Order {0}", lang).format(doc.po_no))
+        dated = re.escape(_("dated {0}", lang)).replace(r"\{0\}", r"[\d\W]+")
+        if remarks in ("No Remarks", _("No Remarks", lang)) or doc.po_no and re.fullmatch(f"{order}( {dated})?", remarks):
+            return ""
+    return remarks

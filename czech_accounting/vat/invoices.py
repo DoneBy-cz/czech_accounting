@@ -15,6 +15,7 @@ from erpnext.stock.get_item_details import NOT_APPLICABLE_TAX
 from frappe import _
 from frappe.utils import cint, flt
 
+from czech_accounting.printing import correction_reason, is_tax_document
 from czech_accounting.vat import rules
 
 INPUT_VAT_ACCOUNT = "343.100"
@@ -255,6 +256,11 @@ def validate_sales_invoice(doc, method=None):
 def before_submit_invoice(doc, method=None):
     if is_czech_company(doc.company) and not doc.get("cz_vat_supply_type"):
         frappe.throw(_("Select the VAT supply type before submitting the invoice."), title=_("VAT"))
+    # A consolidated credit note only posts POS returns, which are the documents for the customers.
+    if (doc.doctype == "Sales Invoice" and doc.is_return and not doc.is_consolidated and is_czech_company(doc.company)
+            and is_tax_document(doc) and not correction_reason(doc)):
+        frappe.throw(_("Enter the reason for the correction in Remarks (remarks); a credit note must state it "
+                       "(§ 45 (1) g of the VAT Act)."), title=_("VAT"))
 
 
 # --- Payment Entry ------------------------------------------------------------

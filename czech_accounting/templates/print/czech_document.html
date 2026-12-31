@@ -96,7 +96,7 @@
         {% if description and description not in (item.item_name, item.item_code) %}<div class="czd-small">{{ description | e }}</div>{% endif %}</td>
       <td>{{ item.get_formatted("qty") }}&nbsp;{{ _(item.uom) | e }}</td>
       <td>{{ money(item.net_rate) }}</td>
-      {% if vat %}<td>{{ item_vat_rate(item, vat) }}&nbsp;%</td>{% endif %}
+      {% if vat %}<td>{{ item_vat_rate(item, vat) }}</td>{% endif %}
       <td class="czd-strong">{{ money(item.net_amount) }}</td>
     </tr>
   {% endfor %}

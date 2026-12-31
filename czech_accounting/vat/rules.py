@@ -87,7 +87,7 @@ OUTPUT_TAX_LINES = tuple(range(1, 14))
 
 def rate_key(rate) -> str:
     try:
-        return VAT_RATES_2024_01_01[int(Decimal(str(rate)))]
+        return VAT_RATES_2024_01_01[Decimal(str(rate))]
     except (KeyError, ArithmeticError, ValueError):
         raise VATRuleError("VAT rate {0} % is not valid; since 2024-01-01 the rates are 21 % (standard) and 12 % (reduced).", rate) from None
 

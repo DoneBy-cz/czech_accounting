@@ -52,6 +52,7 @@ class TestPohodaExport(IntegrationTestCase):
         cls.credit_note.posting_date = cls.credit_note.due_date = cls.credit_note.cz_duzp = "2026-11-20"
         cls.credit_note.set_posting_time = 1
         cls.credit_note.items[0].rate = 100
+        cls.credit_note.remarks = "Sleva"
         cls.credit_note.insert()
         cls.credit_note.submit()
         cls.draft = sales_invoice(cls.company, czech, "2026-11-08", 1, "Domestic", submit=False)
@@ -149,6 +150,7 @@ class TestPohodaExport(IntegrationTestCase):
         note = make_sales_return(original.name)
         note.posting_date = note.due_date = note.cz_duzp = "2026-09-20"
         note.set_posting_time = 1
+        note.remarks = "Vrácení zboží"
         note.insert()
         note.submit()
         self.assertEqual((note.grand_total, note.rounded_total), (-120.5, -120))

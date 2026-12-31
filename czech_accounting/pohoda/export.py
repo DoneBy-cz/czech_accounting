@@ -10,6 +10,7 @@ cannot be exported is left out only after the user confirmed it: ``check`` lists
 from __future__ import annotations
 
 import json
+from typing import Any
 
 import frappe
 from frappe import _
@@ -25,9 +26,9 @@ from czech_accounting.vat.rules import OUTPUT, VATRuleError
 def _invoices_without_period(company: str, period: str) -> list[str]:
     """Invoices are selected by VAT period; one submitted without it (before the app was installed) would be missing."""
     first = f"{period}-01"
-    return frappe.get_all("Sales Invoice", pluck="name", order_by="name", filters={
+    return [d.name for d in report.read_all("Sales Invoice", {
         "company": company, "docstatus": 1, "cz_vat_period": ["is", "not set"],
-        "posting_date": ["between", [get_first_day(first), get_last_day(first)]]})
+        "posting_date": ["between", [get_first_day(first), get_last_day(first)]]}, ["name"])]
 
 
 def _check_single_rate(doc):
@@ -101,25 +102,53 @@ def _convert(company: str, period: str) -> tuple[list, dict[str, str]]:
 
 
 def _cancelled(company: str, period: str, exported: list[str]) -> list[dict]:
-    """Cancelled invoices of the period and those replaced by an exported one. Pohoda may already have them from an
-    earlier import and does not recognise the replacement, because it has another number."""
-    names = set(frappe.get_list("Sales Invoice", pluck="name", limit_page_length=0, filters={
-        "company": company, "docstatus": 2, "cz_vat_period": period, "is_opening": ["!=", "Yes"]}))
-    names.update(frappe.get_all("Sales Invoice", pluck="amended_from", filters={
-        "name": ["in", exported], "amended_from": ["is", "set"]}))
-    replaced_by = dict(frappe.get_all("Sales Invoice", fields=["amended_from", "name"], as_list=True, filters={
-        "amended_from": ["in", list(names)], "docstatus": 1}))
-    return [{"invoice": name, "replaced_by": replaced_by.get(name)} for name in sorted(names)]
+    """Cancelled invoices of the period and all those an exported one replaced, back to the first of the chain. Pohoda may
+    already have any of them from an earlier import and does not recognise the replacement, because it has another number."""
+    names = {d.name for d in report.read_all("Sales Invoice", {
+        "company": company, "docstatus": 2, "cz_vat_period": period, "is_opening": ["!=", "Yes"]}, ["name"])}
+    level = exported + list(names)
+    while level:
+        level = frappe.get_all("Sales Invoice", pluck="amended_from", filters={
+            "name": ["in", level], "amended_from": ["is", "set"]})
+        names.update(level)
+    return [{"invoice": name, "replaced_by": _replacement(name)} for name in sorted(names)]
 
 
-def pohoda_xml(company: str, period: str, confirmed=()) -> tuple[str, bytes]:
-    """File name and content. ``confirmed`` are the invoices the user agreed to leave out."""
+def _replacement(name: str) -> str | None:
+    """The submitted invoice at the end of the chain of amendments, if there is one."""
+    while amended := frappe.db.get_value("Sales Invoice", {"amended_from": name, "docstatus": [">", 0]}, ["name", "docstatus"]):
+        name, docstatus = amended
+        if docstatus == 1:
+            return name
+    return None
+
+
+def _invoice_numbers(value) -> list[str]:
+    """A list confirmed by the user, as JSON from the request."""
+    try:
+        names = frappe.parse_json(value)
+    except ValueError:
+        names = None
+    if not isinstance(names, list) or not all(isinstance(name, str) for name in names):
+        frappe.throw(_("The confirmation must be a list of invoice numbers; start the download again from the report."),
+                     title=_("Pohoda export"))
+    return names
+
+
+def pohoda_xml(company: str, period: str, confirmed=(), cancelled=()) -> tuple[str, bytes]:
+    """File name and content. ``confirmed`` are the invoices the user agreed to leave out, ``cancelled`` the cancelled
+    ones the user was told about."""
     items, skipped = _convert(company, period)
     ico = _company_ico(company)
     unconfirmed = [f"{name}: {reason}" for name, reason in skipped.items() if name not in confirmed]
     if unconfirmed:
         frappe.throw(_("These invoices would be missing from the file:") + "<br>"
                      + "<br>".join(map(frappe.utils.escape_html, unconfirmed)), title=_("Pohoda export"))
+    unannounced = [row["invoice"] for row in _cancelled(company, period, [item.get("id") for item in items])
+                   if row["invoice"] not in cancelled]
+    if unannounced:
+        frappe.throw(_("These invoices are cancelled; start the download again from the report to see what to do with them:")
+                     + "<br>" + "<br>".join(map(frappe.utils.escape_html, unannounced)), title=_("Pohoda export"))
     return f"Pohoda_{ico}_{period}.xml", apply_rule(data_pack.build, ico, items, f"ERPNext {period}")
 
 
@@ -135,8 +164,8 @@ def check(company: str, period: str) -> dict:
 
 
 @frappe.whitelist()
-def download(company: str, period: str, confirmed: str = "[]"):
-    """Issued invoices and credit notes of a monthly VAT period as a Pohoda XML file download. ``confirmed`` is a JSON
-    list of the invoices the user agreed to leave out."""
+def download(company: str, period: str, confirmed: Any = "[]", cancelled: Any = "[]"):
+    """Issued invoices and credit notes of a monthly VAT period as a Pohoda XML file download. ``confirmed`` and
+    ``cancelled`` are JSON lists of the invoices ``check`` returned and the user confirmed."""
     frappe.only_for(FILING_ROLES)
-    send_xml(*pohoda_xml(company, period, frappe.parse_json(confirmed)))
+    send_xml(*pohoda_xml(company, period, _invoice_numbers(confirmed), _invoice_numbers(cancelled)))

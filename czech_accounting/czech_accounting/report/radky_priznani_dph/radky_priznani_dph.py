@@ -80,13 +80,17 @@ def invoices(company: str, period: str | None = None, invoice: str | None = None
         filters = {"company": company, "docstatus": 1}
         filters.update({"name": invoice} if invoice else {"cz_vat_period": period})
         columns = ["name", "cz_vat_supply_type", "cz_vat_rate", "base_net_total", *(fields or {}).get(doctype, ())]
-        visible = frappe.get_list(doctype, filters=filters, fields=columns, order_by="posting_date asc, name asc",
-                                limit_page_length=0)
-        if len(visible) != frappe.db.count(doctype, filters):
-            frappe.throw(_("You may not read all {0} documents of this period; the return would be incomplete.").format(_(doctype)),
-                         frappe.PermissionError)
-        out.append((direction, tax_table, visible))
+        out.append((direction, tax_table, read_all(doctype, filters, columns)))
     return out
+
+
+def read_all(doctype: str, filters: dict, fields: list[str]) -> list:
+    """Documents matching the filters, or an error when the user may not read every one of them."""
+    visible = frappe.get_list(doctype, filters=filters, fields=fields, order_by="posting_date asc, name asc", limit_page_length=0)
+    if len(visible) != frappe.db.count(doctype, filters):
+        frappe.throw(_("You may not read all {0} documents of this period; the return would be incomplete.").format(_(doctype)),
+                     frappe.PermissionError)
+    return visible
 
 
 def documents(company: str, period: str | None = None, invoice: str | None = None) -> list[dict]:

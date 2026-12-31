@@ -47,6 +47,8 @@ Pohoda export,Export do Pohody
 There is no issued invoice to export in this period.,V tomto období není žádná vydaná faktura k exportu.
 Fill in the IČO on Company {0}; Pohoda checks that the file belongs to it.,"Vyplňte IČO u firmy {0}; Pohoda kontroluje, že jí soubor patří."
 These invoices would be missing from the file:,Tyto faktury by v souboru chyběly:
+These invoices are cancelled; start the download again from the report to see what to do with them:,"Tyto faktury jsou stornované. Spusťte stažení znovu z reportu, ukáže se, co s nimi:"
+The confirmation must be a list of invoice numbers; start the download again from the report.,Potvrzení musí být seznam čísel faktur. Spusťte stažení znovu z reportu.
 "These invoices will not be in the file, enter them in Pohoda by hand if they belong there:","Tyto faktury v souboru nebudou; pokud do Pohody patří, zadejte je tam ručně:"
 "These invoices were cancelled. If Pohoda already has them from an earlier import, correct them there by hand, otherwise they will be booked twice:","Tyto faktury byly stornovány. Pokud je Pohoda už má z dřívějšího importu, opravte je tam ručně, jinak budou zaúčtované dvakrát:"
 "{0}, replaced by {1}","{0}, nahrazena fakturou {1}"

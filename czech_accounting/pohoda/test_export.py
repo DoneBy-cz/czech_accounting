@@ -194,6 +194,60 @@ class TestPohodaExport(IntegrationTestCase):
         self.assertEqual(export.check(self.company, "2026-09")["cancelled"],
                          [{"invoice": first.name, "replaced_by": amended.name}])
 
+    def test_whole_chain_of_amendments_is_announced(self):
+        # A (July) -> B (August) -> C (September): Pohoda may have any of them, not only the last cancelled one.
+        chain = [self.september(100)]
+        for period in ("2026-07", "2026-08"):
+            doc = chain[-1]
+            doc.reload()
+            doc.cancel()
+            frappe.db.set_value("Sales Invoice", doc.name, "cz_vat_period", period)
+            amended = frappe.copy_doc(doc)
+            amended.amended_from, amended.docstatus, amended.cz_vat_period = doc.name, 0, None
+            amended.insert()
+            amended.submit()
+            chain.append(amended)
+        a, b, c = (doc.name for doc in chain)
+        self.assertEqual(export.check(self.company, "2026-09"), {"count": 1, "skipped": [], "cancelled": [
+            {"invoice": a, "replaced_by": c}, {"invoice": b, "replaced_by": c}]})
+
+    def test_invoice_cancelled_after_the_list_was_shown(self):
+        doc = self.september(100)
+        self.september(200)
+        shown = export.check(self.company, "2026-09")
+        self.assertEqual((shown["count"], shown["cancelled"]), (2, []))
+        doc.reload()
+        doc.cancel()
+        with self.assertRaisesRegex(frappe.ValidationError, doc.name):
+            export.download(self.company, "2026-09", "[]", "[]")
+        # Shown again and confirmed.
+        self.assertEqual([row["invoice"] for row in export.check(self.company, "2026-09")["cancelled"]], [doc.name])
+        self.assertTrue(export.pohoda_xml(self.company, "2026-09", [], [doc.name])[1])
+
+    def test_invalid_confirmation(self):
+        for value in (None, 5, "null", "5", "{}", "[1]", "not json"):
+            with self.subTest(value), self.assertRaisesRegex(frappe.ValidationError, "list of invoice numbers"):
+                export.download(self.company, PERIOD, value)
+
+    def test_invoice_without_period_of_another_customer_is_not_disclosed(self):
+        # The user may read the only invoice with a VAT period, but not the one without it.
+        own = self.september(100)
+        other = sales_invoice(self.company, customer(f"Cizí odběratel {self.tag}"), "2026-09-06", 100, "Domestic")
+        frappe.db.set_value("Sales Invoice", other.name, "cz_vat_period", None)
+        email = f"pohoda-restricted-{self.tag.lower()}@example.com"
+        user = frappe.get_doc({"doctype": "User", "email": email, "first_name": "Restricted", "send_welcome_email": 0})
+        user.insert(ignore_permissions=True)
+        user.add_roles("Accounts User")
+        frappe.permissions.add_user_permission("Customer", own.customer, email, ignore_permissions=True)
+        frappe.set_user(email)
+        try:
+            for method in (export.check, export.download):
+                with self.assertRaises(frappe.PermissionError) as ctx:
+                    method(self.company, "2026-09")
+                self.assertNotIn(other.name, str(ctx.exception))
+        finally:
+            frappe.set_user("Administrator")
+
     def test_company_without_ico(self):
         frappe.db.set_value("Company", self.company, "cz_ico", None)
         with self.assertRaisesRegex(frappe.ValidationError, "IČO"):

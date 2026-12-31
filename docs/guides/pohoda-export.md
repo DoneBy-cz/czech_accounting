@@ -11,7 +11,8 @@ into a test accounting unit before the first real use, see [Trying the import](#
 
 1. In ERPNext fill in the *IČO* on the Company and on Czech customers.
 2. Open the report **Řádky přiznání DPH**, choose the company and the VAT period and click **Download issued invoices
-   for Pohoda**. It needs the role Accounts User or Accounts Manager and read access to all invoices of the period.
+   for Pohoda**. It needs the role Accounts User or Accounts Manager and read access to all invoices of the period,
+   including the cancelled ones and those without a VAT period.
    If some invoices cannot be exported or were cancelled, a dialog lists them first, see
    [What is left out](#what-is-left-out).
 3. In Pohoda back up the accounting unit and import the file: *Soubor / Datová komunikace / XML import/export*. In the
@@ -49,7 +50,8 @@ Importing the same or an overlapping file again must not create a second invoice
 [only creates invoices](https://api.stormware.cz/pohoda/xml-import-podporovana-data/faktury/faktury): one cancelled or
 amended in ERPNext after the import must be corrected in Pohoda by hand. An amended invoice has a new number
 (`FV-2026-0001-1`), so no duplicity check recognises it and it would be booked twice. The dialog before the download
-therefore lists the cancelled invoices of the period and their replacements.
+therefore lists the cancelled invoices of the period and every earlier version of an exported invoice, also from other
+periods. An invoice cancelled while the dialog is open stops the download until the user sees it in the list.
 
 ## What is in the file
 

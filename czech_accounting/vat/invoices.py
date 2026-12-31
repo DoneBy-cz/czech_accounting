@@ -72,8 +72,20 @@ def check_tax_rows(doc, direction: str):
     if actual != expected:
         frappe.throw(_("The tax rows do not match the VAT supply type and rate (account, charge type, rate, category, add/deduct). "
                        "Clear them and they are filled in from the supply type."), title=_("VAT"))
-    rates = {t.account_head: flt(t.rate) for t in doc.get("taxes") or []}
+    taxes = doc.get("taxes") or []
+    if sale and any(cint(t.get("dont_recompute_tax")) for t in taxes):
+        # ERPNext then keeps no tax per item, from which the return is calculated.
+        frappe.throw(_("The VAT must be calculated by the system; remove Dont Recompute Tax (dont_recompute_tax) from the tax row."),
+                     title=_("VAT"))
+    rates = {t.account_head: flt(t.rate) for t in taxes}
+    if len(rates) < len(taxes):
+        # ERPNext keeps the rates of an item by account, so the last row would set the rate of both.
+        frappe.throw(_("There is more than one tax row with the same account; keep only the one with the VAT rate."), title=_("VAT"))
     for item in doc.get("items") or []:
+        if sale and flt(item.rate) and not flt(item.qty) and any(cint(t.get("included_in_print_rate")) for t in taxes):
+            # ERPNext does not take the VAT out of the price of such a row and adds it once more.
+            frappe.throw(_("Row {0} has quantity 0 and a price including VAT. For a price reduction enter quantity -1 and the amount "
+                           "of the reduction as the rate.").format(item.idx), title=_("VAT"))
         own = json.loads(item.get("item_tax_rate") or "{}")
         if sale and item.get("item_tax_template") and doc.cz_vat_supply_type in (rules.DOMESTIC, rules.OUT_OF_SCOPE):
             _check_item_rate(doc, item, own, rates)
@@ -106,6 +118,30 @@ def _check_item_rate(doc, item, own: dict, rates: dict):
                            "Item Tax Template; put an exempt supply on an invoice of its own.").format(item.idx), title=_("VAT"))
         else:
             apply_rule(rules.rate_key, rate)
+
+
+def _check_credited_rates(doc):
+    """A credit note corrects the VAT at the rate of the original supply (§ 42 of the VAT Act). A row linked to a row of the
+    original invoice has its rate; a row without the link has a rate that is on the original invoice."""
+    if not doc.is_return or not doc.return_against or doc.cz_vat_supply_type != rules.DOMESTIC:
+        return
+    original = frappe.db.get_value("Sales Invoice", doc.return_against, ["cz_vat_supply_type", "cz_vat_rate"], as_dict=True)
+    if original.cz_vat_supply_type != rules.DOMESTIC:
+        return
+    output_vat = account(doc.company, OUTPUT_VAT_ACCOUNT)
+
+    def rate_of(item, invoice):
+        rate = json.loads(item.item_tax_rate or "{}").get(output_vat, invoice.cz_vat_rate or 21)
+        return rate if rate == NOT_APPLICABLE_TAX else flt(rate)
+
+    credited = {item.name: rate_of(item, original) for item in frappe.get_all(
+        "Sales Invoice Item", {"parent": doc.return_against}, ["name", "item_tax_rate"])}
+    for item in doc.items:
+        linked = credited.get(item.sales_invoice_item)
+        if rate_of(item, doc) not in ([linked] if linked else credited.values()):
+            frappe.throw(_("Row {0} is credited at another VAT rate than it has on the original invoice {1}. Credit it at the original "
+                           "rate; if that was wrong, issue a new invoice with the right one.").format(item.idx, doc.return_against),
+                         title=_("VAT"))
 
 
 def _common(doc, direction: str) -> bool:
@@ -209,6 +245,7 @@ def validate_sales_invoice(doc, method=None):
     if not is_czech_company(doc.company) or not doc.get("cz_vat_supply_type"):
         return
     check_tax_rows(doc, rules.OUTPUT)
+    _check_credited_rates(doc)
     if not rules.regime(rules.OUTPUT, doc.cz_vat_supply_type).taxed:
         _no_tax_amount(doc)
     apply_rule(rules.validate_period, rules.OUTPUT, doc.cz_vat_supply_type, doc.cz_vat_period, doc.cz_duzp, None,

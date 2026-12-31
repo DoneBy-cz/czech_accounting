@@ -319,6 +319,82 @@ class TestSalesWithSeveralRates(CzechVATTestCase):
                 "item_tax_template": self.item_tax(12, "343.100")}
         self.assertRejected(lambda: self.shop_invoice(items=[item]), "only the output VAT account")
 
+    def vat_row(self, rate=21, number="343.200", **extra):
+        return {"charge_type": "On Net Total", "account_head": account(self.company, number), "rate": rate, "description": "DPH",
+                "included_in_print_rate": 1, **extra}
+
+    def test_tax_rows_that_lose_the_tax_of_an_item_are_refused(self):
+        # The ledger would get 330 CZK of VAT and the return nothing: ERPNext keeps no tax per item for such a row.
+        for extra in ({}, {"tax_amount": 330}):
+            taxes = [self.vat_row(dont_recompute_tax=1, **extra)]
+            self.assertRejected(lambda: self.shop_invoice(taxes=taxes), "must be calculated")
+        # The zero of the second row would win for the items without a template: a course sold without VAT.
+        rows = [("Kurz", 1, 1210, None), ("Poukaz", 1, 500, "N/A")]
+        for items in (rows, rows[:1]):
+            self.assertRejected(lambda: self.shop_invoice(items, taxes=[self.vat_row(), self.vat_row(0)]), "more than one tax row")
+        row = {"category": "Total", "add_deduct_tax": "Add", "included_in_print_rate": 0}
+        self.assertRejected(lambda: purchase_invoice(
+            self.company, self.cz, self.no("Z1"), "2026-11-05", 100, "Domestic", received="2026-11-05",
+            taxes=[self.vat_row(number="343.100", **row), self.vat_row(0, "343.100", **row)]), "more than one tax row")
+
+    def test_missing_tax_detail_stops_the_return(self):
+        for missing in ({}, {"rate": 12}):
+            invoice = self.shop_invoice()
+            frappe.db.delete("Item Wise Tax Detail", {"parent": invoice.name, **missing})
+            self.assertRejected(lambda: report.documents(self.company, invoice=invoice.name), invoice.name)
+        # The sum alone does not tell: the item of 0.01 CZK has no VAT.
+        invoice = self.shop_invoice([("Kurz", 1, 1210, 21), ("Drobnost", 1, D("0.01"), 12)])
+        frappe.db.delete("Item Wise Tax Detail", {"parent": invoice.name, "rate": 12})
+        self.assertRejected(lambda: report.documents(self.company, invoice=invoice.name), invoice.name)
+        invoice = self.shop_invoice()
+        frappe.db.set_value("Item Wise Tax Detail", {"parent": invoice.name, "rate": 12}, "amount", 119)
+        self.assertRejected(lambda: report.documents(self.company, invoice=invoice.name), invoice.name)
+        # Older documents with one rate and no detail are reported from the document.
+        invoice = self.shop_invoice([("Kurz", 1, 1210, None)])
+        frappe.db.delete("Item Wise Tax Detail", {"parent": invoice.name})
+        self.assertEqual(lines_of(self.company, invoice.name), {1: (D(1000), D(210))})
+
+    def test_free_item_does_not_stop_the_return(self):
+        for included in (1, 0):
+            invoice = self.shop_invoice([("Kurz", 1, 1210, 21), ("Dárek", 1, 0, 12), ("Vzorek", 1, 0, None)], included=included)
+            base = D(1000) if included else D(1210)
+            self.assertEqual(lines_of(self.company, invoice.name)[1], (base, base * 21 / 100))
+
+    def test_price_reduction_in_a_credit_note(self):
+        credit = {"is_return": 1, "return_against": self.shop_invoice().name}
+        # ERPNext credits a row with quantity 0, but does not take the VAT out of its price: 112 + 13.44 instead of 100 + 12.
+        self.assertRejected(lambda: self.shop_invoice([("Kniha", 0, 112, 12)], **credit), "quantity 0")
+        reduction = self.shop_invoice([("Kniha", -1, 112, 12)], **credit)
+        self.assertEqual(lines_of(self.company, reduction.name), {2: (D(-100), D(-12))})
+        net = self.shop_invoice([("Kniha", 0, 100, 12)], included=0, **credit)
+        self.assertEqual(lines_of(self.company, net.name), {2: (D(-100), D(-12))})
+
+    def test_credit_note_has_the_rate_of_the_credited_item(self):
+        invoice = self.shop_invoice()
+        for rate in (21, "N/A", None):
+            credit = make_sales_return(invoice.name)
+            credit.items = credit.items[1:2]
+            credit.items[0].item_tax_template, credit.items[0].item_tax_rate = self.item_tax(rate) if rate else None, None
+            self.assertRejected(credit.insert, "original invoice")
+        # Without a link to the original row (as an external system may send it), the rate must be on the original invoice.
+        book = {"is_return": 1, "return_against": self.shop_invoice([("Kniha", 1, 1120, 12)]).name}
+        self.assertRejected(lambda: self.shop_invoice([("Kniha", -1, 1120, 21)], **book), "original invoice")
+        self.assertEqual(lines_of(self.company, self.shop_invoice([("Kniha", -1, 1120, 12)], **book).name), {2: (D(-1000), D(-120))})
+
+    def test_invoice_with_a_discount_credited_in_parts_leaves_nothing(self):
+        invoice = self.shop_invoice([(name, 2, price, rate) for name, _, price, rate in self.ROWS],
+                                    additional_discount_percentage=10, apply_discount_on="Grand Total")
+        left = lines_of(self.company, invoice.name)
+        self.assertEqual(left, {1: (D(1800), D(378)), 2: (D(1800), D(216))})
+        for _ in range(2):
+            credit = make_sales_return(invoice.name)
+            for item in credit.items:
+                item.qty = item.stock_qty = -1
+            credit.submit()
+            part = lines_of(self.company, credit.name)
+            left = {n: (base + part[n][0], tax + part[n][1]) for n, (base, tax) in left.items()}
+        self.assertEqual(left, {1: (D(0), D(0)), 2: (D(0), D(0))})
+
     def test_received_invoice_still_has_one_rate_and_prices_without_vat(self):
         def included(doc):
             doc.append("taxes", {"charge_type": "On Net Total", "account_head": account(self.company, "343.100"), "rate": 21,

@@ -94,7 +94,7 @@ def _file_name(form: str, header: dict, period: str) -> str:
     return f"{form}_{re.sub(r'[^0-9A-Za-z]', '', header['dic']).upper()}_{period}.xml"
 
 
-def _send(filename: str, content: bytes):
+def send_xml(filename: str, content: bytes):
     frappe.response.filename = filename
     frappe.response.filecontent = content
     frappe.response.content_type = "application/xml"
@@ -117,11 +117,11 @@ def control_statement_xml(company: str, period: str, form: str = "B") -> tuple[s
 def download_vat_return(company: str, period: str, form: str = "B"):
     """DPHDP3 XML of a monthly VAT period as a file download."""
     frappe.only_for(FILING_ROLES)
-    _send(*vat_return_xml(company, period, form))
+    send_xml(*vat_return_xml(company, period, form))
 
 
 @frappe.whitelist()
 def download_control_statement(company: str, period: str, form: str = "B"):
     """DPHKH1 XML of a monthly VAT period as a file download."""
     frappe.only_for(FILING_ROLES)
-    _send(*control_statement_xml(company, period, form))
+    send_xml(*control_statement_xml(company, period, form))

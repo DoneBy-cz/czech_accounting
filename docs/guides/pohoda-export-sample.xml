@@ -1,0 +1,264 @@
+<?xml version='1.0' encoding='windows-1250'?>
+<dat:dataPack xmlns:dat="http://www.stormware.cz/schema/version_2/data.xsd" xmlns:inv="http://www.stormware.cz/schema/version_2/invoice.xsd" xmlns:typ="http://www.stormware.cz/schema/version_2/type.xsd" version="2.0" id="czech_accounting-12345678" ico="12345678" application="ERPNext czech_accounting" note="ERPNext 2026-11">
+  <dat:dataPackItem id="FV-2026-0001" version="2.0">
+    <inv:invoice version="2.0">
+      <inv:invoiceHeader>
+        <inv:invoiceType>issuedInvoice</inv:invoiceType>
+        <inv:number>
+          <typ:numberRequested checkDuplicity="true">FV-2026-0001</typ:numberRequested>
+        </inv:number>
+        <inv:symVar>20260001</inv:symVar>
+        <inv:date>2026-11-05</inv:date>
+        <inv:dateTax>2026-11-05</inv:dateTax>
+        <inv:dateAccounting>2026-11-05</inv:dateAccounting>
+        <inv:dateDue>2026-11-30</inv:dateDue>
+        <inv:classificationVAT>
+          <typ:ids>UD</typ:ids>
+        </inv:classificationVAT>
+        <inv:text>Faktura FV-2026-0001</inv:text>
+        <inv:partnerIdentity>
+          <typ:address>
+            <typ:company>Žluťoučký kůň s.r.o.</typ:company>
+            <typ:city>Ústí nad Labem</typ:city>
+            <typ:street>Příčná 12/3</typ:street>
+            <typ:zip>400 01</typ:zip>
+            <typ:ico>87654321</typ:ico>
+            <typ:dic>CZ87654321</typ:dic>
+            <typ:country>
+              <typ:ids>CZ</typ:ids>
+            </typ:country>
+          </typ:address>
+        </inv:partnerIdentity>
+      </inv:invoiceHeader>
+      <inv:invoiceDetail>
+        <inv:invoiceItem>
+          <inv:text>Údržba webu</inv:text>
+          <inv:quantity>10</inv:quantity>
+          <inv:unit>hod</inv:unit>
+          <inv:payVAT>false</inv:payVAT>
+          <inv:rateVAT>high</inv:rateVAT>
+          <inv:homeCurrency>
+            <typ:unitPrice>100.10</typ:unitPrice>
+            <typ:price>1001.00</typ:price>
+            <typ:priceVAT>210.21</typ:priceVAT>
+          </inv:homeCurrency>
+        </inv:invoiceItem>
+        <inv:invoiceItem>
+          <inv:text>Školení účetních</inv:text>
+          <inv:quantity>3</inv:quantity>
+          <inv:unit>ks</inv:unit>
+          <inv:payVAT>false</inv:payVAT>
+          <inv:rateVAT>high</inv:rateVAT>
+          <inv:homeCurrency>
+            <typ:unitPrice>111.113333</typ:unitPrice>
+            <typ:price>333.34</typ:price>
+            <typ:priceVAT>70.00</typ:priceVAT>
+          </inv:homeCurrency>
+        </inv:invoiceItem>
+      </inv:invoiceDetail>
+      <inv:invoiceSummary>
+        <inv:roundingDocument>math2one</inv:roundingDocument>
+        <inv:roundingVAT>none</inv:roundingVAT>
+        <inv:homeCurrency>
+          <typ:round>
+            <typ:priceRound>0.45</typ:priceRound>
+          </typ:round>
+        </inv:homeCurrency>
+      </inv:invoiceSummary>
+    </inv:invoice>
+  </dat:dataPackItem>
+  <dat:dataPackItem id="FV-2026-0002" version="2.0">
+    <inv:invoice version="2.0">
+      <inv:invoiceHeader>
+        <inv:invoiceType>issuedInvoice</inv:invoiceType>
+        <inv:number>
+          <typ:numberRequested checkDuplicity="true">FV-2026-0002</typ:numberRequested>
+        </inv:number>
+        <inv:symVar>20260002</inv:symVar>
+        <inv:date>2026-11-06</inv:date>
+        <inv:dateTax>2026-11-06</inv:dateTax>
+        <inv:dateAccounting>2026-11-06</inv:dateAccounting>
+        <inv:dateDue>2026-11-30</inv:dateDue>
+        <inv:classificationVAT>
+          <typ:ids>UD</typ:ids>
+        </inv:classificationVAT>
+        <inv:text>Faktura FV-2026-0002</inv:text>
+        <inv:partnerIdentity>
+          <typ:address>
+            <typ:company>Žluťoučký kůň s.r.o.</typ:company>
+            <typ:city>Ústí nad Labem</typ:city>
+            <typ:street>Příčná 12/3</typ:street>
+            <typ:zip>400 01</typ:zip>
+            <typ:ico>87654321</typ:ico>
+            <typ:dic>CZ87654321</typ:dic>
+            <typ:country>
+              <typ:ids>CZ</typ:ids>
+            </typ:country>
+          </typ:address>
+        </inv:partnerIdentity>
+      </inv:invoiceHeader>
+      <inv:invoiceDetail>
+        <inv:invoiceItem>
+          <inv:text>Učebnice A</inv:text>
+          <inv:quantity>1</inv:quantity>
+          <inv:unit>ks</inv:unit>
+          <inv:payVAT>false</inv:payVAT>
+          <inv:rateVAT>low</inv:rateVAT>
+          <inv:homeCurrency>
+            <typ:unitPrice>10.04</typ:unitPrice>
+            <typ:price>10.04</typ:price>
+            <typ:priceVAT>1.21</typ:priceVAT>
+          </inv:homeCurrency>
+        </inv:invoiceItem>
+        <inv:invoiceItem>
+          <inv:text>Učebnice B</inv:text>
+          <inv:quantity>1</inv:quantity>
+          <inv:unit>ks</inv:unit>
+          <inv:payVAT>false</inv:payVAT>
+          <inv:rateVAT>low</inv:rateVAT>
+          <inv:homeCurrency>
+            <typ:unitPrice>10.04</typ:unitPrice>
+            <typ:price>10.04</typ:price>
+            <typ:priceVAT>1.20</typ:priceVAT>
+          </inv:homeCurrency>
+        </inv:invoiceItem>
+        <inv:invoiceItem>
+          <inv:text>Učebnice C</inv:text>
+          <inv:quantity>1</inv:quantity>
+          <inv:unit>ks</inv:unit>
+          <inv:payVAT>false</inv:payVAT>
+          <inv:rateVAT>low</inv:rateVAT>
+          <inv:homeCurrency>
+            <typ:unitPrice>10.04</typ:unitPrice>
+            <typ:price>10.04</typ:price>
+            <typ:priceVAT>1.20</typ:priceVAT>
+          </inv:homeCurrency>
+        </inv:invoiceItem>
+      </inv:invoiceDetail>
+      <inv:invoiceSummary>
+        <inv:roundingDocument>none</inv:roundingDocument>
+        <inv:roundingVAT>none</inv:roundingVAT>
+        <inv:homeCurrency>
+          <typ:round>
+            <typ:priceRound>0.00</typ:priceRound>
+          </typ:round>
+        </inv:homeCurrency>
+      </inv:invoiceSummary>
+    </inv:invoice>
+  </dat:dataPackItem>
+  <dat:dataPackItem id="FV-2026-0003" version="2.0">
+    <inv:invoice version="2.0">
+      <inv:invoiceHeader>
+        <inv:invoiceType>issuedCorrectiveTax</inv:invoiceType>
+        <inv:number>
+          <typ:numberRequested checkDuplicity="true">FV-2026-0003</typ:numberRequested>
+        </inv:number>
+        <inv:symVar>20260003</inv:symVar>
+        <inv:symPar>20260001</inv:symPar>
+        <inv:date>2026-11-20</inv:date>
+        <inv:dateTax>2026-11-20</inv:dateTax>
+        <inv:dateAccounting>2026-11-20</inv:dateAccounting>
+        <inv:dateKHDPH>2026-11-20</inv:dateKHDPH>
+        <inv:dateDue>2026-11-30</inv:dateDue>
+        <inv:dateApplicationVAT>2026-11-20</inv:dateApplicationVAT>
+        <inv:classificationVAT>
+          <typ:ids>UD</typ:ids>
+        </inv:classificationVAT>
+        <inv:text>Dobropis FV-2026-0003 k faktuře FV-2026-0001</inv:text>
+        <inv:partnerIdentity>
+          <typ:address>
+            <typ:company>Žluťoučký kůň s.r.o.</typ:company>
+            <typ:city>Ústí nad Labem</typ:city>
+            <typ:street>Příčná 12/3</typ:street>
+            <typ:zip>400 01</typ:zip>
+            <typ:ico>87654321</typ:ico>
+            <typ:dic>CZ87654321</typ:dic>
+            <typ:country>
+              <typ:ids>CZ</typ:ids>
+            </typ:country>
+          </typ:address>
+        </inv:partnerIdentity>
+      </inv:invoiceHeader>
+      <inv:invoiceDetail>
+        <inv:invoiceItem>
+          <inv:text>Údržba webu</inv:text>
+          <inv:quantity>-1</inv:quantity>
+          <inv:unit>hod</inv:unit>
+          <inv:payVAT>false</inv:payVAT>
+          <inv:rateVAT>high</inv:rateVAT>
+          <inv:homeCurrency>
+            <typ:unitPrice>100.10</typ:unitPrice>
+            <typ:price>-100.10</typ:price>
+            <typ:priceVAT>-21.02</typ:priceVAT>
+          </inv:homeCurrency>
+        </inv:invoiceItem>
+      </inv:invoiceDetail>
+      <inv:invoiceSummary>
+        <inv:roundingDocument>math2one</inv:roundingDocument>
+        <inv:roundingVAT>none</inv:roundingVAT>
+        <inv:homeCurrency>
+          <typ:round>
+            <typ:priceRound>0.12</typ:priceRound>
+          </typ:round>
+        </inv:homeCurrency>
+      </inv:invoiceSummary>
+    </inv:invoice>
+  </dat:dataPackItem>
+  <dat:dataPackItem id="FV-2026-0004" version="2.0">
+    <inv:invoice version="2.0">
+      <inv:invoiceHeader>
+        <inv:invoiceType>issuedInvoice</inv:invoiceType>
+        <inv:number>
+          <typ:numberRequested checkDuplicity="true">FV-2026-0004</typ:numberRequested>
+        </inv:number>
+        <inv:symVar>20260004</inv:symVar>
+        <inv:date>2026-11-21</inv:date>
+        <inv:dateTax>2026-11-21</inv:dateTax>
+        <inv:dateAccounting>2026-11-21</inv:dateAccounting>
+        <inv:dateDue>2026-11-30</inv:dateDue>
+        <inv:classificationVAT>
+          <typ:ids>UDdodEU</typ:ids>
+        </inv:classificationVAT>
+        <inv:text>Faktura FV-2026-0004</inv:text>
+        <inv:partnerIdentity>
+          <typ:address>
+            <typ:company>Müller Straßenbau GmbH</typ:company>
+            <typ:city>Köln</typ:city>
+            <typ:street>Hauptstraße 5</typ:street>
+            <typ:zip>50667</typ:zip>
+            <typ:dic>DE999999999</typ:dic>
+            <typ:country>
+              <typ:ids>DE</typ:ids>
+            </typ:country>
+          </typ:address>
+        </inv:partnerIdentity>
+      </inv:invoiceHeader>
+      <inv:invoiceDetail>
+        <inv:invoiceItem>
+          <inv:text>Dřevěný stůl</inv:text>
+          <inv:quantity>2</inv:quantity>
+          <inv:unit>ks</inv:unit>
+          <inv:payVAT>false</inv:payVAT>
+          <inv:rateVAT>none</inv:rateVAT>
+          <inv:foreignCurrency>
+            <typ:unitPrice>500.00</typ:unitPrice>
+            <typ:price>1000.00</typ:price>
+            <typ:priceVAT>0.00</typ:priceVAT>
+          </inv:foreignCurrency>
+        </inv:invoiceItem>
+      </inv:invoiceDetail>
+      <inv:invoiceSummary>
+        <inv:roundingDocument>none</inv:roundingDocument>
+        <inv:roundingVAT>none</inv:roundingVAT>
+        <inv:foreignCurrency>
+          <typ:currency>
+            <typ:ids>EUR</typ:ids>
+          </typ:currency>
+          <typ:rate>24.305</typ:rate>
+          <typ:amount>1</typ:amount>
+          <typ:priceSum>1000.00</typ:priceSum>
+        </inv:foreignCurrency>
+      </inv:invoiceSummary>
+    </inv:invoice>
+  </dat:dataPackItem>
+</dat:dataPack>
